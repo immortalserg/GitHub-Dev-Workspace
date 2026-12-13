@@ -4,7 +4,7 @@ import re
 from PySide6.QtCore import QByteArray, QSettings, QSaveFile, QIODevice
 
 GLOBAL = {"projects", "active_project", "open_windows", "language", "confirm_commands", "notify_success", "notify_failure", "notify_sound", "terminal_font"}
-PROJECT = {"chat_zoom", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry", "terminal_tabs", "terminal_active"}
+PROJECT = {"show_actions", "show_terminal", "chat_zoom", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry", "terminal_tabs", "terminal_active"}
 def allowed(key):
     return key in GLOBAL or key in PROJECT or bool(re.fullmatch(r"workspace/[a-zA-Z0-9_-]+/(" + "|".join(PROJECT) + ")", key))
 
