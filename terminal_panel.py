@@ -38,8 +38,9 @@ class TerminalView(QPlainTextEdit):
 
 class TerminalPanel(QWidget):
     to_chat = Signal(str, int)
-    def __init__(self):
+    def __init__(self, cwd=None):
         super().__init__()
+        self.initial_cwd = cwd or os.getcwd()
         self.output_log = ''
         self.copied_offset = 0
         self.pending = False
@@ -68,6 +69,7 @@ class TerminalPanel(QWidget):
     def start(self):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
+            os.chdir(self.initial_cwd if os.path.isdir(self.initial_cwd) else os.path.expanduser("~"))
             os.environ["TERM"] = "xterm"
             os.execvp("bash", ["bash", "-i"])
         os.set_blocking(self.fd, False)
@@ -116,6 +118,12 @@ class TerminalPanel(QWidget):
         cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.MoveAnchor, self.screen.cursor.x)
         self.view.setTextCursor(cursor)
         self.view.ensureCursorVisible()
+
+    def working_directory(self):
+        try:
+            return os.readlink(f'/proc/{self.pid}/cwd') if self.pid else self.initial_cwd
+        except OSError:
+            return self.initial_cwd
 
     def stage_code(self, code):
         if self.fd is None:
