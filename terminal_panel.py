@@ -145,7 +145,7 @@ class TerminalPanel(QWidget):
         except OSError:
             data = b""
         if not data:
-            self.notifier.setEnabled(False)
+            self.stop()
             return
         import re
         modes = self.mode_tail + data
@@ -263,10 +263,24 @@ class TerminalPanel(QWidget):
             self.notifier.setEnabled(False)
             os.close(self.fd)
             self.fd = None
-        if self.pid:
+        self.bracketed_paste = False
+        pid, self.pid = self.pid, None
+        if not pid:
+            return
+        try:
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                return
+            os.kill(pid, signal.SIGHUP)
+        except (ProcessLookupError, ChildProcessError):
+            return
+
+        def reap(attempt=0):
             try:
-                os.kill(self.pid, signal.SIGHUP)
-                os.waitpid(self.pid, os.WNOHANG)
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    return
+                if attempt >= 10:
+                    os.kill(pid, signal.SIGKILL)
+                QTimer.singleShot(100, lambda: reap(attempt + 1))
             except (ProcessLookupError, ChildProcessError):
-                pass
-            self.pid = None
+                return
+        reap()
