@@ -1,21 +1,47 @@
 import sys
 from terminal_tabs import TerminalTabs
 import json
+import uuid
 from actions_panel import ActionsPanel
 import os
 from PySide6.QtCore import QUrl, QStandardPaths
-from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
     QVBoxLayout, QLabel, QPlainTextEdit, QComboBox)
 
+class ProjectSettings:
+    GLOBAL = {"geometry", "confirm_commands"}
+    def __init__(self, root, key):
+        self.root = root
+        self.key = key
+    def path(self, name):
+        return name if self.key == "default" or name in self.GLOBAL else f"workspace/{self.key}/{name}"
+    def value(self, name, *args, **kwargs):
+        return self.root.value(self.path(name), *args, **kwargs)
+    def setValue(self, name, value):
+        self.root.setValue(self.path(name), value)
+
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.6.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.7.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
+        self.root_settings = self.settings
+        try:
+            self.projects = json.loads(self.root_settings.value("projects", "{}"))
+        except (ValueError, TypeError):
+            self.projects = {}
+        if not self.projects:
+            self.projects = {"default": "Default"}
+        self.project_id = self.root_settings.value("active_project", "default")
+        if self.project_id not in self.projects:
+            self.project_id = next(iter(self.projects))
+        self.settings = ProjectSettings(self.root_settings, self.project_id)
+        self.sessions = {}
+        self.transfer_pending = False
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
         self.vertical = QSplitter(Qt.Orientation.Vertical)
@@ -26,12 +52,31 @@ class Workspace(QMainWindow):
         actions = self.actions
         self.terminal = TerminalTabs(self.settings)
         self.terminal.to_chat.connect(self.insert_chat_text)
-        terminal = self.terminal
+        self.sessions[self.project_id] = self.terminal
+        self.terminal_stack = QStackedWidget()
+        self.terminal_stack.addWidget(self.terminal)
+        terminal = self.terminal_stack
         self.horizontal.addWidget(chat)
         self.vertical.addWidget(actions)
         self.vertical.addWidget(terminal)
         self.horizontal.addWidget(self.vertical)
-        self.setCentralWidget(self.horizontal)
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Workspace"))
+        self.project_picker = QComboBox()
+        for key, name in self.projects.items():
+            self.project_picker.addItem(name, key)
+        self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
+        self.project_picker.currentIndexChanged.connect(self.switch_project)
+        bar.addWidget(self.project_picker, 1)
+        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            bar.addWidget(button)
+        layout.addLayout(bar)
+        layout.addWidget(self.horizontal)
+        self.setCentralWidget(root)
         self.horizontal.setSizes([750, 750])
         self.vertical.setSizes([350, 550])
         for key, restore in (("geometry", self.restoreGeometry),
@@ -40,6 +85,66 @@ class Workspace(QMainWindow):
             value = self.settings.value(key)
             if value is not None:
                 restore(value)
+    def save_project(self):
+        self.settings.setValue("actions_repo", self.actions.repo.currentText())
+        self.settings.setValue("actions_branch", self.actions.branch.text())
+        self.settings.setValue("horizontal", self.horizontal.saveState())
+        self.settings.setValue("vertical", self.vertical.saveState())
+        self.terminal.save()
+        self.root_settings.setValue("projects", json.dumps(self.projects))
+        self.root_settings.setValue("active_project", self.project_id)
+        self.root_settings.sync()
+
+    def new_project(self):
+        name, ok = QInputDialog.getText(self, "New workspace", "Name")
+        if not ok or not name.strip():
+            return
+        key = uuid.uuid4().hex
+        self.projects[key] = name.strip()
+        self.project_picker.addItem(name.strip(), key)
+        self.project_picker.setCurrentIndex(self.project_picker.count()-1)
+
+    def rename_project(self):
+        name, ok = QInputDialog.getText(self, "Rename workspace", "Name", text=self.projects[self.project_id])
+        if ok and name.strip():
+            self.projects[self.project_id] = name.strip()
+            self.project_picker.setItemText(self.project_picker.currentIndex(), name.strip())
+            self.save_project()
+
+    def switch_project(self, index):
+        key = self.project_picker.itemData(index)
+        if not key or key == self.project_id:
+            return
+        if self.transfer_pending:
+            self.project_picker.blockSignals(True)
+            self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
+            self.project_picker.blockSignals(False)
+            return
+        self.save_project()
+        self.project_id = key
+        self.settings = ProjectSettings(self.root_settings, key)
+        self.actions.settings = self.settings
+        self.actions.repo.setEditText(self.settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
+        self.actions.branch.setText(self.settings.value("actions_branch", ""))
+        self.actions.back_to_runs()
+        if key not in self.sessions:
+            panel = TerminalTabs(self.settings)
+            panel.to_chat.connect(self.insert_chat_text)
+            self.sessions[key] = panel
+            self.terminal_stack.addWidget(panel)
+        self.terminal = self.sessions[key]
+        self.terminal_stack.setCurrentWidget(self.terminal)
+        for name, splitter, sizes in (("horizontal", self.horizontal, [750,750]), ("vertical", self.vertical, [350,550])):
+            state = self.settings.value(name)
+            if state is not None:
+                splitter.restoreState(state)
+            else:
+                splitter.setSizes(sizes)
+        if hasattr(self, "browser"):
+            url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
+            self.browser.setUrl(url if url.scheme() == "https" and url.host() == "chatgpt.com" else QUrl("https://chatgpt.com/"))
+        self.save_project()
+
     def chat_panel(self):
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -181,7 +286,9 @@ class Workspace(QMainWindow):
             }
             return el.innerText || el.value || '';
         })()"""
+        self.transfer_pending = True
         def finish(ok):
+            self.transfer_pending = False
             source.acknowledge(end, ok)
             self.statusBar().showMessage("Terminal output inserted into draft" if ok else "Could not verify insertion; check draft before retrying", 5000)
         def focused(before):
@@ -219,8 +326,10 @@ class Workspace(QMainWindow):
         layout.addWidget(body)
         return widget
     def closeEvent(self, event):
+        self.save_project()
         self.actions.stop()
-        self.terminal.stop()
+        for panel in self.sessions.values():
+            panel.stop()
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("horizontal", self.horizontal.saveState())
         self.settings.setValue("vertical", self.vertical.saveState())
