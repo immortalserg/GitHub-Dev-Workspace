@@ -1,4 +1,5 @@
 from ui_icons import icon_button
+from updater import Updater
 from settings_backup import export_settings, read_backup, apply_backup
 from i18n import tr, language
 import sys
@@ -39,7 +40,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.8.1")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.9")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -102,6 +103,10 @@ class Workspace(QMainWindow):
         menu.addAction(tr("Import settings"), self.import_backup)
         backup.setMenu(menu)
         bar.addWidget(backup)
+        self.updater = Updater(self)
+        update_button = icon_button(tr("Check updates"))
+        update_button.clicked.connect(self.updater.check)
+        bar.addWidget(update_button)
         self.layout_picker.currentIndexChanged.connect(self.change_layout)
         layout.addLayout(bar)
         layout.addWidget(self.horizontal)
@@ -156,7 +161,7 @@ class Workspace(QMainWindow):
         except Exception as error:
             QMessageBox.warning(self, tr("Import settings"), str(error))
             return
-        if any(w.transfer_pending for w in self.windows):
+        if any(w.transfer_pending or w.updater.busy for w in self.windows):
             return
         if QMessageBox.question(self, tr("Import settings"), tr("Replace settings and close all terminal sessions? Restart the application afterwards.")) != QMessageBox.StandardButton.Yes:
             return
@@ -209,7 +214,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.8.1 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.9 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -220,7 +225,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.8.1")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.9")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -572,7 +577,7 @@ class Workspace(QMainWindow):
         layout.addWidget(body)
         return widget
     def closeEvent(self, event):
-        if self.transfer_pending:
+        if self.updater.busy or self.transfer_pending:
             event.ignore()
             return
         self.save_project()
