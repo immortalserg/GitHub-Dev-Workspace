@@ -5,8 +5,8 @@ import uuid
 from actions_panel import ActionsPanel
 import os
 from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
-from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox
-from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle
+from PySide6.QtGui import QShortcut, QKeySequence, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -31,10 +31,11 @@ class Workspace(QMainWindow):
     shared_profile = None
     clipboard_owner = None
     quitting = False
+    tray = None
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.2")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.3")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -107,8 +108,17 @@ class Workspace(QMainWindow):
         quit_button = QPushButton("Quit All")
         quit_button.clicked.connect(self.quit_all)
         bar.addWidget(quit_button)
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            hide_button = QPushButton('Hide to tray')
+            hide_button.clicked.connect(self.hide_to_tray)
+            bar.addWidget(hide_button)
         QTimer.singleShot(0, self.ensure_visible)
         QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def hide_to_tray(self):
+        if Workspace.tray is not None and Workspace.tray.isVisible():
+            self.save_project()
+            self.hide()
 
     def screen_removed(self, _):
         QTimer.singleShot(100, self.ensure_visible)
@@ -137,7 +147,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.2 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.3 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -148,7 +158,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.2")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.3")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -487,7 +497,10 @@ def main():
             client.disconnectFromServer()
             client.deleteLater()
             if Workspace.windows:
-                QTimer.singleShot(0, Workspace.windows[-1].new_window)
+                window = Workspace.windows[-1]
+                window.show()
+                window.raise_()
+                QTimer.singleShot(0, window.new_window)
     server.newConnection.connect(incoming)
     app.setStyle("Fusion")
     app.setStyleSheet("QWidget { background: #20242b; color: #e4e7eb; } QPlainTextEdit { background: #15181d; border: 1px solid #414854; } QSplitter::handle { background: #555d69; }")
@@ -502,6 +515,42 @@ def main():
         window = Workspace(key)
         window.show()
     Workspace.save_windows()
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        tray = QSystemTrayIcon(app)
+        Workspace.tray = tray
+        tray.setIcon(app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        tray.setToolTip("GitHub Dev Workspace")
+        menu = QMenu()
+        def restore(window):
+            window.show()
+            if window.isMinimized():
+                window.showNormal()
+            window.ensure_visible()
+            window.raise_()
+            window.activateWindow()
+        def show_all():
+            for window in list(Workspace.windows):
+                restore(window)
+        def new_window():
+            if Workspace.windows:
+                window = Workspace.windows[-1]
+                restore(window)
+                window.new_window()
+        def rebuild():
+            menu.clear()
+            menu.addAction("Show all windows", show_all)
+            menu.addAction("Hide all windows", lambda: [w.hide_to_tray() for w in list(Workspace.windows)])
+            menu.addSeparator()
+            for window in Workspace.windows:
+                menu.addAction(window.projects[window.project_id], lambda checked=False, w=window: restore(w))
+            menu.addSeparator()
+            menu.addAction("New window", new_window)
+            menu.addAction("Quit All", lambda: Workspace.windows[0].quit_all() if Workspace.windows else app.quit())
+        menu.aboutToShow.connect(rebuild)
+        rebuild()
+        tray.setContextMenu(menu)
+        tray.activated.connect(lambda reason: show_all() if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
+        tray.show()
     return app.exec()
 
 if __name__ == "__main__":
