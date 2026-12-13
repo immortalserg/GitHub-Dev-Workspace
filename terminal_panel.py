@@ -1,3 +1,4 @@
+from i18n import tr, language
 import os
 import pty
 import fcntl
@@ -58,9 +59,9 @@ class TerminalPanel(QWidget):
         self.stream = pyte.Stream(self.screen)
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Terminal — Bash"))
+        bar.addWidget(QLabel(tr("Terminal — Bash")))
         bar.addStretch()
-        self.send_button = QPushButton("New → ChatGPT")
+        self.send_button = QPushButton(tr("New → ChatGPT"))
         self.send_button.clicked.connect(self.send_new)
         bar.addWidget(self.send_button)
         layout.addLayout(bar)
@@ -74,7 +75,7 @@ class TerminalPanel(QWidget):
             font.fromString(saved)
         self.view.setFont(font)
         self.view.zoom_requested.connect(self.zoom_font)
-        font_button = QPushButton("Font…")
+        font_button = QPushButton(tr("Font…"))
         font_button.clicked.connect(self.choose_font)
         bar.insertWidget(1, font_button)
         self.view.setStyleSheet("QPlainTextEdit { background: #15181d; color: #e4e7eb; }")
@@ -86,7 +87,7 @@ class TerminalPanel(QWidget):
             self.start()
 
     def choose_font(self):
-        font, ok = QFontDialog.getFont(self.view.font(), self, "Terminal font", QFontDialog.FontDialogOption.MonospacedFonts)
+        font, ok = QFontDialog.getFont(self.view.font(), self, tr("Terminal font"), QFontDialog.FontDialogOption.MonospacedFonts)
         if ok:
             self.apply_font(font)
 
