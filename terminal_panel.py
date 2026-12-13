@@ -1,3 +1,4 @@
+from ui_icons import icon_button
 from i18n import tr, language
 import os
 import pty
@@ -61,7 +62,7 @@ class TerminalPanel(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(QLabel(tr("Terminal — Bash")))
         bar.addStretch()
-        self.send_button = QPushButton(tr("New → ChatGPT"))
+        self.send_button = icon_button(tr("New → ChatGPT"))
         self.send_button.clicked.connect(self.send_new)
         bar.addWidget(self.send_button)
         layout.addLayout(bar)
@@ -75,7 +76,7 @@ class TerminalPanel(QWidget):
             font.fromString(saved)
         self.view.setFont(font)
         self.view.zoom_requested.connect(self.zoom_font)
-        font_button = QPushButton(tr("Font…"))
+        font_button = icon_button(tr("Font…"))
         font_button.clicked.connect(self.choose_font)
         bar.insertWidget(1, font_button)
         self.view.setStyleSheet("QPlainTextEdit { background: #15181d; color: #e4e7eb; }")
