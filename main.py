@@ -3,6 +3,7 @@ from terminal_tabs import TerminalTabs
 import json
 import uuid
 from actions_panel import ActionsPanel
+from workspace_monitor import WorkspaceMonitor
 import os
 from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
 from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle
@@ -35,7 +36,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.3")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.4")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -147,7 +148,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.3 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.4 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -158,7 +159,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.3")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.4")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -515,6 +516,34 @@ def main():
         window = Workspace(key)
         window.show()
     Workspace.save_windows()
+    def monitor_targets():
+        targets = set()
+        try:
+            projects = json.loads(root.value("projects", "{}"))
+        except (ValueError, TypeError):
+            projects = {}
+        active = {w.project_id for w in Workspace.windows}
+        for key in projects:
+            if key in active:
+                continue
+            settings = ProjectSettings(root, key)
+            repo = settings.value("actions_repo", "").strip()
+            branch = settings.value("actions_branch", "").strip()
+            if repo.count("/") == 1:
+                targets.add((repo, branch))
+        for window in Workspace.windows:
+            repo = window.actions.repo.currentText().strip()
+            branch = window.actions.branch.text().strip()
+            if repo.count("/") == 1:
+                targets.add((repo, branch))
+        return targets
+    monitor = WorkspaceMonitor(monitor_targets, app)
+    def latest(repo, branch, state):
+        for window in Workspace.windows:
+            if (window.actions.repo.currentText().strip(), window.actions.branch.text().strip()) == (repo, branch):
+                window.action_title(state)
+    monitor.latest.connect(latest)
+    app.aboutToQuit.connect(monitor.stop)
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(app)
         Workspace.tray = tray
