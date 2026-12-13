@@ -4,8 +4,10 @@ import json
 import uuid
 from actions_panel import ActionsPanel
 import os
-from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir
+from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
 from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox
+from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
@@ -28,10 +30,11 @@ class Workspace(QMainWindow):
     windows = []
     shared_profile = None
     clipboard_owner = None
+    quitting = False
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.8.1")
+        self.setWindowTitle("GitHub Dev Workspace — 0.8.2")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -96,6 +99,41 @@ class Workspace(QMainWindow):
                 restore(value)
         self.layout_picker.setCurrentIndex(self.settings.value("layout_mode", 0, type=int))
         self.change_layout(self.layout_picker.currentIndex())
+        self.new_shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
+        self.new_shortcut.activated.connect(self.new_window)
+        self.quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), self)
+        self.quit_shortcut.activated.connect(self.quit_all)
+        quit_button = QPushButton("Quit All")
+        quit_button.clicked.connect(self.quit_all)
+        bar.addWidget(quit_button)
+        QTimer.singleShot(0, self.ensure_visible)
+        QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def screen_removed(self, _):
+        QTimer.singleShot(100, self.ensure_visible)
+
+    def ensure_visible(self):
+        if not any(s.availableGeometry().intersected(self.frameGeometry()).width() >= 80 and s.availableGeometry().intersected(self.frameGeometry()).height() >= 80 for s in QApplication.screens()):
+            area = QApplication.primaryScreen().availableGeometry()
+            self.showNormal()
+            self.resize(min(self.width(), area.width()), min(self.height(), area.height()))
+            self.move(area.topLeft())
+
+    @classmethod
+    def save_windows(cls):
+        if cls.windows:
+            root = cls.windows[0].root_settings
+            root.setValue("open_windows", json.dumps([w.project_id for w in cls.windows]))
+            root.sync()
+
+    def quit_all(self):
+        if any(w.transfer_pending for w in self.windows):
+            return
+        self.save_windows()
+        Workspace.quitting = True
+        for window in list(self.windows):
+            window.close()
+
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
         self.settings.setValue("layout_mode", mode)
@@ -105,7 +143,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.8.1")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.8.2")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -143,6 +181,7 @@ class Workspace(QMainWindow):
                 window.resize(min(1500, area.width()), min(900, area.height()))
                 window.move(area.topLeft())
         window.show()
+        self.save_windows()
 
     def save_project(self):
         self.settings.setValue("layout_sizes_" + str(self.layout_picker.currentIndex()), self.horizontal.saveState())
@@ -154,6 +193,8 @@ class Workspace(QMainWindow):
         self.root_settings.setValue("projects", json.dumps(self.projects))
         self.root_settings.setValue("active_project", self.project_id)
         self.root_settings.sync()
+        if not Workspace.quitting:
+            self.save_windows()
 
     def new_project(self):
         name, ok = QInputDialog.getText(self, "New workspace", "Name")
@@ -412,19 +453,50 @@ class Workspace(QMainWindow):
         self.settings.setValue("horizontal", self.horizontal.saveState())
         self.settings.setValue("vertical", self.vertical.saveState())
         self.windows.remove(self)
+        if not Workspace.quitting and self.windows:
+            self.save_windows()
         self.deleteLater()
         super().closeEvent(event)
 
 def main():
     app = QApplication(sys.argv)
     lock = QLockFile(QDir.tempPath() + "/github-dev-workspace-" + str(os.getuid()) + ".lock")
+    socket_name = "github-dev-workspace-" + str(os.getuid())
     if not lock.tryLock(0):
-        QMessageBox.information(None, "GitHub Dev Workspace", "Already running. Use New Window in the existing application.")
+        client = QLocalSocket()
+        client.connectToServer(socket_name)
+        if client.waitForConnected(1500):
+            client.write(b"new")
+            client.flush()
+            client.waitForBytesWritten(1000)
+        else:
+            QMessageBox.information(None, "GitHub Dev Workspace", "Already running. Use New Window in the existing application.")
         return 0
+    QLocalServer.removeServer(socket_name)
+    server = QLocalServer(app)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    server.listen(socket_name)
+    def incoming():
+        while server.hasPendingConnections():
+            client = server.nextPendingConnection()
+            client.disconnectFromServer()
+            client.deleteLater()
+            if Workspace.windows:
+                QTimer.singleShot(0, Workspace.windows[-1].new_window)
+    server.newConnection.connect(incoming)
     app.setStyle("Fusion")
     app.setStyleSheet("QWidget { background: #20242b; color: #e4e7eb; } QPlainTextEdit { background: #15181d; border: 1px solid #414854; } QSplitter::handle { background: #555d69; }")
-    window = Workspace()
-    window.show()
+    root = QSettings("ImmortalSerg", "GitHubDevWorkspace")
+    try:
+        keys = json.loads(root.value("open_windows", "[]"))
+        projects = json.loads(root.value("projects", "{}"))
+        keys = list(dict.fromkeys(k for k in keys if k in projects))
+    except (ValueError, TypeError):
+        keys = []
+    for key in keys or [None]:
+        window = Workspace(key)
+        window.show()
+    Workspace.save_windows()
     return app.exec()
 
 if __name__ == "__main__":
