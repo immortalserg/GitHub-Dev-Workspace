@@ -1,10 +1,11 @@
 import json
-from PySide6.QtCore import QProcess, QTimer, QUrl
+from PySide6.QtCore import QProcess, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QLineEdit, QComboBox, QPushButton, QTreeWidget, QTreeWidgetItem)
+    QApplication, QPlainTextEdit, QLineEdit, QComboBox, QPushButton, QTreeWidget, QTreeWidgetItem)
 
 class ActionsPanel(QWidget):
+    to_chat = Signal(str)
     def __init__(self, settings):
         super().__init__()
         self.settings = settings
@@ -41,6 +42,23 @@ class ActionsPanel(QWidget):
         self.tree.setRootIsDecorated(False)
         layout.addWidget(self.tree)
         self.tree.itemDoubleClicked.connect(self.open_run)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.hide()
+        layout.addWidget(self.log)
+        self.log_bar = QWidget()
+        log_layout = QHBoxLayout(self.log_bar)
+        for title, action in (("Back to jobs", self.close_log),
+                              ("Copy log", lambda: QApplication.clipboard().setText(self.log.toPlainText())),
+                              ("To ChatGPT", lambda: self.to_chat.emit(self.log.toPlainText()))):
+            button = QPushButton(title)
+            button.clicked.connect(action)
+            log_layout.addWidget(button)
+        layout.addWidget(self.log_bar)
+        self.log_bar.hide()
+        self.log_process = QProcess(self)
+        self.log_process.finished.connect(self.log_finished)
+        self.log_process.errorOccurred.connect(lambda _: self.log.setPlainText(self.log_process.errorString()))
         self.process = QProcess(self)
         self.process.finished.connect(self.finished)
         self.process.errorOccurred.connect(lambda _: self.status.setText(self.process.errorString()))
@@ -128,6 +146,7 @@ class ActionsPanel(QWidget):
             self.tree.setRootIsDecorated(True)
             for job in runs:
                 item = QTreeWidgetItem([job.get("conclusion") or job.get("status", ""), job.get("name", ""), "", job.get("completed_at") or ""])
+                item.setData(0, 256, str(job.get("id", "")))
                 self.tree.addTopLevelItem(item)
                 for step in job.get("steps", []):
                     item.addChild(QTreeWidgetItem([step.get("conclusion") or step.get("status", ""), step.get("name", ""), str(step.get("number", "")), step.get("completed_at") or ""]))
@@ -148,6 +167,14 @@ class ActionsPanel(QWidget):
 
     def open_run(self, item, _column):
         if self.run_id is not None:
+            job = item.parent() or item
+            job_id = job.data(0, 256)
+            if job_id and str(job_id).isdigit() and self.log_process.state() == QProcess.ProcessState.NotRunning:
+                self.tree.hide()
+                self.log.show()
+                self.log_bar.show()
+                self.log.setPlainText("Loading job log…")
+                self.log_process.start("gh", ["run", "view", str(self.run_id), "--repo", self.repo.currentText().strip(), "--job", str(job_id), "--log"])
             return
         run_id = item.data(0, 256)
         if run_id and str(run_id).isdigit():
@@ -156,7 +183,18 @@ class ActionsPanel(QWidget):
             self.tree.clear()
             self.refresh()
 
+    def log_finished(self, code, _status):
+        output = bytes(self.log_process.readAllStandardOutput()).decode('utf-8', 'replace')
+        error = bytes(self.log_process.readAllStandardError()).decode('utf-8', 'replace')
+        self.log.setPlainText(output if not code else error or output)
+
+    def close_log(self):
+        self.log.hide()
+        self.log_bar.hide()
+        self.tree.show()
+
     def back_to_runs(self):
+        self.close_log()
         self.run_id = None
         self.back.hide()
         self.tree.clear()
@@ -164,6 +202,9 @@ class ActionsPanel(QWidget):
 
     def stop(self):
         self.timer.stop()
+        if self.log_process.state() != QProcess.ProcessState.NotRunning:
+            self.log_process.kill()
+            self.log_process.waitForFinished(1000)
         if self.repo_process.state() != QProcess.ProcessState.NotRunning:
             self.repo_process.kill()
             self.repo_process.waitForFinished(1000)
