@@ -1,6 +1,8 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "New terminal": "Новый терминал",
+    "Open folder": "Открыть каталог",
     "Workspace": "Проект",
     "+ New": "+ Новый",
     "Rename": "Переименовать",
