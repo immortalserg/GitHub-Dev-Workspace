@@ -37,14 +37,26 @@ def read_backup(path):
     for key, value in doc["settings"].items():
         if not allowed(key):
             raise ValueError("Unknown setting: " + key)
+        name = key.rsplit("/", 1)[-1]
         if isinstance(value, dict) and set(value) == {"base64"}:
+            if name not in {"horizontal", "vertical", "geometry", "layout_sizes_0", "layout_sizes_1"} or not isinstance(value["base64"], str):
+                raise ValueError("Invalid binary setting: " + key)
             value = QByteArray(base64.b64decode(value["base64"], validate=True))
         elif not isinstance(value, (str, int, bool, float)):
             raise ValueError("Invalid setting: " + key)
+        if name in {"projects", "active_project", "open_windows", "chat_url", "actions_repo", "actions_branch", "terminal_tabs", "terminal_font", "language"} and not isinstance(value, str):
+            raise ValueError("Invalid text setting: " + key)
         values[key] = value
     projects = json.loads(values.get("projects", "{}"))
     if not isinstance(projects, dict) or not projects or any(not re.fullmatch(r"[a-zA-Z0-9_-]+", k) or not isinstance(v, str) for k,v in projects.items()):
         raise ValueError("Invalid projects")
+    active = values.get("active_project")
+    if active is not None and active not in projects:
+        raise ValueError("Unknown active project")
+    if "open_windows" in values:
+        windows = json.loads(values["open_windows"])
+        if not isinstance(windows, list) or any(not isinstance(k, str) or k not in projects for k in windows):
+            raise ValueError("Invalid open windows")
     return values
 
 def apply_backup(settings, values):
