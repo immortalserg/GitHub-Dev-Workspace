@@ -3,20 +3,28 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 root="$(pwd -P)"
 autostart=keep
+system_packages=yes
+upgrade=no
 for arg in "$@"; do
   case "$arg" in
+    --skip-system-packages) system_packages=no ;;
+    --upgrade-deps) upgrade=yes; system_packages=no ;;
     --autostart) autostart=yes ;;
     --no-autostart) autostart=no ;;
-    *) echo "Usage: bash install.sh [--autostart|--no-autostart]"; exit 2 ;;
+    *) echo "Usage: bash install.sh [--autostart|--no-autostart] [--skip-system-packages|--upgrade-deps]"; exit 2 ;;
   esac
 done
 if [[ $EUID -eq 0 ]]; then echo "Run as your normal desktop user, not root."; exit 1; fi
-if command -v apt-get >/dev/null; then
+if [[ "$system_packages" == yes ]] && command -v apt-get >/dev/null; then
   sudo apt-get update
   sudo apt-get install -y python3 python3-venv git gh libnotify-bin libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0
 fi
-python3 -m venv "$root/.venv"
-"$root/.venv/bin/python" -m pip install -r "$root/requirements.txt"
+if [[ ! -x "$root/.venv/bin/python" ]]; then
+    python3 -m venv "$root/.venv"
+fi
+pip_args=(install)
+if [[ "$upgrade" == yes ]]; then pip_args+=(--upgrade); fi
+"$root/.venv/bin/python" -m pip "${pip_args[@]}" -r "$root/requirements.txt"
 export WORKSPACE_ROOT="$root" WORKSPACE_AUTOSTART="$autostart"
 python3 - <<'PY'
 import os
