@@ -1,4 +1,5 @@
 import sys
+import json
 from actions_panel import ActionsPanel
 import os
 from PySide6.QtCore import QUrl, QStandardPaths
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.3.2")
+        self.setWindowTitle("GitHub Dev Workspace — 0.3.3")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -21,6 +22,7 @@ class Workspace(QMainWindow):
         self.vertical.setChildrenCollapsible(False)
         chat = self.chat_panel()
         self.actions = ActionsPanel(self.settings)
+        self.actions.to_chat.connect(self.insert_chat_text)
         actions = self.actions
         terminal = self.panel("Terminal", "PTY integration pending")
         self.horizontal.addWidget(chat)
@@ -64,6 +66,27 @@ class Workspace(QMainWindow):
         self.browser.setUrl(url)
         self.browser.urlChanged.connect(self.remember_chat)
         return widget
+
+    def insert_chat_text(self, text):
+        if not hasattr(self, "browser") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
+            self.statusBar().showMessage("Open ChatGPT first", 5000)
+            return
+        if not text.strip():
+            return
+        script = """(() => {
+            if (location.origin !== 'https://chatgpt.com') return false;
+            const el = document.querySelector('#prompt-textarea');
+            if (!el) return false;
+            el.focus();
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            return document.execCommand('insertText', false, TEXT);
+        })()""".replace("TEXT", json.dumps("\n" + text))
+        self.browser.page().runJavaScript(script, lambda ok: self.statusBar().showMessage("Log inserted into draft" if ok else "Could not insert log; use Copy log", 5000))
 
     def remember_chat(self, url):
         if url.scheme() == "https" and url.host() == "chatgpt.com" and (url.path() == "/" or url.path().startswith("/c/")):
