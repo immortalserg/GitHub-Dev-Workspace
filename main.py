@@ -40,7 +40,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc1")
+        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc2")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -214,7 +214,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc1 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc2 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -225,7 +225,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc1")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc2")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -414,6 +414,9 @@ class Workspace(QMainWindow):
         confirm.setChecked(self.settings.value("confirm_commands", True, type=bool))
         confirm.toggled.connect(lambda checked: self.settings.setValue("confirm_commands", checked))
         toolbar.addWidget(confirm)
+        next_button = icon_button(tr("Continue chat"))
+        next_button.clicked.connect(self.continue_chat)
+        toolbar.addWidget(next_button)
         toolbar.addStretch()
         layout.addWidget(self.browser)
         url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
@@ -505,6 +508,29 @@ class Workspace(QMainWindow):
         dialog.resize(700, 400)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.terminal.stage_code(editor.toPlainText())
+
+    def continue_chat(self):
+        if self.transfer_pending or Workspace.clipboard_owner is not None:
+            return
+        if self.browser.url().scheme() != "https" or self.browser.url().host() != "chatgpt.com":
+            return
+        window = self
+        class ContinueTransfer:
+            def acknowledge(self, end, ok):
+                if not ok:
+                    return
+                window.browser.page().runJavaScript("""(() => {
+                    if (location.origin !== 'https://chatgpt.com') return false;
+                    const el = document.querySelector('#prompt-textarea');
+                    const button = document.querySelector('button[data-testid="send-button"], button#composer-submit-button');
+                    if (!el || !button || button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
+                    if (button.dataset.testid === 'stop-button' || document.querySelector('[data-testid="stop-button"]')) return false;
+                    if (!((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
+                    if (button.dataset.testid !== 'send-button') return false;
+                    button.click();
+                    return true;
+                })()""", lambda sent: window.statusBar().showMessage(tr("Continue sent") if sent else tr("Draft ready; send manually"), 5000))
+        self.insert_chat_text(ContinueTransfer(), "Дальше", 0)
 
     def insert_chat_text(self, source, text, end):
         if not hasattr(self, "browser") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
