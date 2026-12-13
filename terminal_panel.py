@@ -10,7 +10,7 @@ import codecs
 import pyte
 from PySide6.QtCore import Qt, QSocketNotifier, Signal, QSettings, QTimer
 from PySide6.QtGui import QFont, QTextCursor, QTextCharFormat, QColor, QFontDatabase
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QPlainTextEdit, QFontDialog
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QPlainTextEdit, QFontDialog, QMessageBox
 
 class TerminalView(QPlainTextEdit):
     typed = Signal(bytes)
@@ -55,6 +55,8 @@ class TerminalPanel(QWidget):
         self.pending = False
         self.fd = None
         self.pid = None
+        self.bracketed_paste = False
+        self.mode_tail = b''
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.screen = pyte.HistoryScreen(100, 25, history=3000)
         self.stream = pyte.Stream(self.screen)
@@ -145,6 +147,12 @@ class TerminalPanel(QWidget):
         if not data:
             self.notifier.setEnabled(False)
             return
+        import re
+        modes = self.mode_tail + data
+        for match in re.finditer(rb'\x1b\[\?2004([hl])', modes):
+            if match.end() > len(self.mode_tail):
+                self.bracketed_paste = match.group(1) == b'h'
+        self.mode_tail = modes[-8:]
         decoded = self.decoder.decode(data)
         self.output_log += decoded
         self.stream.feed(decoded)
@@ -214,6 +222,13 @@ class TerminalPanel(QWidget):
 
     def stage_code(self, code):
         if self.fd is None:
+            return
+        try:
+            foreground_shell = os.tcgetpgrp(self.fd) == self.pid
+        except OSError:
+            foreground_shell = False
+        if not foreground_shell or not self.bracketed_paste:
+            QMessageBox.warning(self, tr("Terminal"), tr("Wait for the Bash prompt before inserting commands."))
             return
         code = code.replace('\r\n', '\n').replace('\r', '\n')
         if any((ord(ch) < 32 and ch not in '\n\t') or ord(ch) == 127 for ch in code):
