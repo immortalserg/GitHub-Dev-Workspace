@@ -26,6 +26,14 @@ class ActionsPanel(QWidget):
         bar.addWidget(self.branch, 1)
         bar.addWidget(refresh)
         layout.addLayout(bar)
+        self.repo_status = QLabel("Loading repositories…")
+        self.repo_status.setWordWrap(True)
+        layout.addWidget(self.repo_status)
+        self.run_id = None
+        self.back = QPushButton("← Back to runs")
+        self.back.hide()
+        self.back.clicked.connect(self.back_to_runs)
+        layout.addWidget(self.back)
         self.status = QLabel("Waiting for GitHub")
         layout.addWidget(self.status)
         self.tree = QTreeWidget()
@@ -40,11 +48,11 @@ class ActionsPanel(QWidget):
         self.timer.setInterval(10000)
         self.timer.timeout.connect(self.refresh)
         refresh.clicked.connect(self.refresh)
-        self.repo.lineEdit().returnPressed.connect(self.refresh)
-        self.repo.activated.connect(lambda _: self.refresh())
+        self.repo.lineEdit().returnPressed.connect(self.back_to_runs)
+        self.repo.activated.connect(lambda _: self.back_to_runs())
         self.repo_process = QProcess(self)
         self.repo_process.finished.connect(self.repositories_loaded)
-        self.repo_process.errorOccurred.connect(lambda _: reload_repos.setToolTip(self.repo_process.errorString()))
+        self.repo_process.errorOccurred.connect(lambda _: self.repo_status.setText(self.repo_process.errorString()))
         reload_repos.clicked.connect(self.load_repositories)
         QTimer.singleShot(0, self.load_repositories)
         self.branch.returnPressed.connect(self.refresh)
@@ -53,18 +61,25 @@ class ActionsPanel(QWidget):
 
     def load_repositories(self):
         if self.repo_process.state() == QProcess.ProcessState.NotRunning:
-            self.repo_process.start("gh", ["api", "--paginate", "--slurp", "user/repos?per_page=100&affiliation=owner,collaborator,organization_member&sort=full_name"])
+            self.repo_process.start("gh", ["api", "--paginate", "user/repos?per_page=100&affiliation=owner,collaborator,organization_member&sort=full_name"])
 
     def repositories_loaded(self, code, _status):
         output = bytes(self.repo_process.readAllStandardOutput()).decode("utf-8", "replace")
         error = bytes(self.repo_process.readAllStandardError()).decode("utf-8", "replace")
         if code:
-            self.repo.setToolTip("Repository list error: " + error[:300])
+            self.repo_status.setText("Repository list error: " + error[:300])
             return
         try:
-            names = sorted({repo["full_name"] for page in json.loads(output) for repo in page}, key=str.casefold)
+            decoder = json.JSONDecoder()
+            pages = []
+            remaining = output.strip()
+            while remaining:
+                page, end = decoder.raw_decode(remaining)
+                pages.extend(page)
+                remaining = remaining[end:].strip()
+            names = sorted({repo["full_name"] for repo in pages}, key=str.casefold)
         except (ValueError, KeyError, TypeError):
-            self.repo.setToolTip("Invalid repository list response")
+            self.repo_status.setText("Invalid repository list response")
             return
         current = self.repo.currentText()
         self.repo.blockSignals(True)
@@ -72,7 +87,7 @@ class ActionsPanel(QWidget):
         self.repo.addItems(names)
         self.repo.setEditText(current)
         self.repo.blockSignals(False)
-        self.repo.setToolTip(f"{len(names)} accessible repositories")
+        self.repo_status.setText(f"{len(names)} accessible repositories")
 
     def refresh(self):
         if self.process.state() != QProcess.ProcessState.NotRunning:
@@ -87,27 +102,44 @@ class ActionsPanel(QWidget):
         args = ["api", "--method", "GET", "repos/" + repo + "/actions/runs", "-f", "per_page=30"]
         if branch:
             args += ["-f", "branch=" + branch]
-        self.request_key = (repo, branch)
+        if self.run_id is not None:
+            args = ["api", "--method", "GET", f"repos/{repo}/actions/runs/{self.run_id}/jobs", "-f", "per_page=100"]
+        self.request_key = (repo, branch, self.run_id)
         self.process.start("gh", args)
 
     def finished(self, code, _status):
         output = bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
         error = bytes(self.process.readAllStandardError()).decode("utf-8", "replace")
-        if self.request_key != (self.repo.currentText().strip(), self.branch.text().strip()):
+        if self.request_key != (self.repo.currentText().strip(), self.branch.text().strip(), self.run_id):
+            QTimer.singleShot(0, self.refresh)
             return
         if code:
             self.status.setText("GitHub error: " + error.strip()[:300])
             return
         try:
-            runs = json.loads(output)["workflow_runs"]
+            data = json.loads(output)
+            runs = data["jobs" if self.run_id is not None else "workflow_runs"]
         except (ValueError, KeyError, TypeError):
             self.status.setText("Invalid GitHub response")
             return
         self.tree.clear()
+        if self.run_id is not None:
+            self.tree.setHeaderLabels(["Status", "Job / Step", "Number", "Completed"])
+            self.tree.setRootIsDecorated(True)
+            for job in runs:
+                item = QTreeWidgetItem([job.get("conclusion") or job.get("status", ""), job.get("name", ""), "", job.get("completed_at") or ""])
+                self.tree.addTopLevelItem(item)
+                for step in job.get("steps", []):
+                    item.addChild(QTreeWidgetItem([step.get("conclusion") or step.get("status", ""), step.get("name", ""), str(step.get("number", "")), step.get("completed_at") or ""]))
+                item.setExpanded(True)
+            self.status.setText(f"Run {self.run_id} · {len(runs)} jobs · auto refresh 10 s")
+            return
+        self.tree.setHeaderLabels(["Status", "Workflow", "Branch", "Updated"])
+        self.tree.setRootIsDecorated(False)
         for run in runs:
             state = run.get("conclusion") or run.get("status", "")
             item = QTreeWidgetItem([state, run.get("name") or "", run.get("head_branch") or "", run.get("updated_at") or ""])
-            item.setData(0, 256, run.get("html_url", ""))
+            item.setData(0, 256, str(run.get("id", "")))
             from PySide6.QtGui import QColor
             color = "#86efac" if state == "success" else "#fca5a5" if state in ("failure", "timed_out") else "#facc15" if state in ("queued", "in_progress", "waiting") else "#cbd5e1"
             item.setForeground(0, QColor(color))
@@ -115,9 +147,20 @@ class ActionsPanel(QWidget):
         self.status.setText(f"{len(runs)} runs · auto refresh 10 s")
 
     def open_run(self, item, _column):
-        url = QUrl(item.data(0, 256) or "")
-        if url.scheme() == "https" and url.host() == "github.com":
-            QDesktopServices.openUrl(url)
+        if self.run_id is not None:
+            return
+        run_id = item.data(0, 256)
+        if run_id and str(run_id).isdigit():
+            self.run_id = run_id
+            self.back.show()
+            self.tree.clear()
+            self.refresh()
+
+    def back_to_runs(self):
+        self.run_id = None
+        self.back.hide()
+        self.tree.clear()
+        self.refresh()
 
     def stop(self):
         self.timer.stop()
