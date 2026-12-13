@@ -43,9 +43,21 @@ class Updater(QObject):
             if out:
                 QMessageBox.warning(self.window, tr("Check updates"), tr("Local changes detected. Update cancelled."))
                 return
-            self.run("fetch", ["fetch", "origin"])
+            self.run("remote", ["remote", "get-url", "--all", "origin"])
+        elif self.phase == "remote":
+            trusted = {"https://github.com/immortalserg/GitHub-Dev-Workspace" + suffix for suffix in ("", ".git")}
+            trusted.update({"git@github.com:immortalserg/GitHub-Dev-Workspace" + suffix for suffix in ("", ".git")})
+            if out not in trusted:
+                QMessageBox.warning(self.window, tr("Check updates"), tr("Untrusted update remote. Update cancelled."))
+                return
+            self.run("branch", ["branch", "--show-current"])
+        elif self.phase == "branch":
+            if out != "main":
+                QMessageBox.warning(self.window, tr("Check updates"), tr("Updates require the main branch."))
+                return
+            self.run("fetch", ["fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
         elif self.phase == "fetch":
-            self.run("compare", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])
+            self.run("compare", ["rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"])
         elif self.phase == "compare":
             try:
                 ahead, behind = map(int, out.split())
@@ -62,6 +74,6 @@ class Updater(QObject):
             if out:
                 QMessageBox.warning(self.window, tr("Check updates"), tr("Local changes detected. Update cancelled."))
             else:
-                self.run("merge", ["merge", "--ff-only", "@{upstream}"])
+                self.run("merge", ["merge", "--ff-only", "refs/remotes/origin/main"])
         elif self.phase == "merge":
             QMessageBox.information(self.window, tr("Check updates"), tr("Update installed. Close all windows and restart."))
