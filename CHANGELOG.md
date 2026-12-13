@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Add per-terminal clear button; discard previous transfer buffer and scrollback without restarting Bash.
+
 ## 1.0.1 — final hardening
 
 - Reap terminal children on EOF and tab closure.
