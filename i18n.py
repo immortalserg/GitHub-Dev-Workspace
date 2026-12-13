@@ -1,6 +1,9 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Continue chat": "Дальше — дополнить и отправить сообщение",
+    "Continue sent": "Сообщение отправлено",
+    "Draft ready; send manually": "Черновик готов; отправьте вручную",
     "Terminal": "Терминал",
     "Wait for the Bash prompt before inserting commands.": "Дождитесь приглашения Bash перед вставкой команд.",
     "Check updates": "Проверить обновления",
