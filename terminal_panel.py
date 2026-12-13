@@ -71,6 +71,9 @@ class TerminalPanel(QWidget):
         bar.addStretch()
         self.send_button = icon_button(tr("New → ChatGPT"))
         self.send_button.clicked.connect(self.send_new)
+        self.clear_button = icon_button(tr("Clear terminal"))
+        self.clear_button.clicked.connect(self.clear_terminal)
+        bar.addWidget(self.clear_button)
         bar.addWidget(self.send_button)
         layout.addLayout(bar)
         self.view = TerminalView()
@@ -94,6 +97,25 @@ class TerminalPanel(QWidget):
         layout.addWidget(self.view)
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             self.start()
+
+    def clear_terminal(self):
+        if self.pending:
+            return
+        self.render_timer.stop()
+        self.output_log = ''
+        self.copied_offset = 0
+        self.screen.erase_in_display(3)
+        self.screen.erase_in_display(2)
+        self.screen.cursor_position()
+        self.render()
+        # Redraw the Bash prompt without executing or interrupting a command.
+        if self.fd is not None and self.bracketed_paste:
+            try:
+                if os.tcgetpgrp(self.fd) == self.pid:
+                    self.write(b'\x0c')
+            except OSError:
+                pass
+        self.view.setFocus()
 
     def choose_font(self):
         ok, font = QFontDialog.getFont(self.view.font(), self, tr("Terminal font"), QFontDialog.FontDialogOption.MonospacedFonts)
@@ -273,6 +295,7 @@ class TerminalPanel(QWidget):
             return
         self.pending = True
         self.send_button.setEnabled(False)
+        self.clear_button.setEnabled(False)
         self.to_chat.emit(clean, end)
 
     def acknowledge(self, end, success):
@@ -280,6 +303,7 @@ class TerminalPanel(QWidget):
             self.copied_offset = end
         self.pending = False
         self.send_button.setEnabled(True)
+        self.clear_button.setEnabled(True)
         self.trim_output()
 
     def stop(self):
