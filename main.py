@@ -36,7 +36,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.4")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.5")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -81,7 +81,7 @@ class Workspace(QMainWindow):
         self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
         self.project_picker.currentIndexChanged.connect(self.switch_project)
         bar.addWidget(self.project_picker, 1)
-        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project), ("New Window", self.new_window)):
+        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project), ("Manage", self.manage_projects), ("New Window", self.new_window)):
             button = QPushButton(label)
             button.clicked.connect(action)
             bar.addWidget(button)
@@ -148,7 +148,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.4 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.5 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -159,7 +159,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.4")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.5")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -220,6 +220,59 @@ class Workspace(QMainWindow):
         self.projects[key] = name.strip()
         self.project_picker.addItem(name.strip(), key)
         self.project_picker.setCurrentIndex(self.project_picker.count()-1)
+        self.refresh_projects()
+
+    def manage_projects(self):
+        names = [self.projects[k] + " [" + k[:8] + "]" for k in self.projects]
+        keys = list(self.projects)
+        selected, ok = QInputDialog.getItem(self, "Manage workspaces", "Workspace", names, self.project_picker.currentIndex(), False)
+        if not ok:
+            return
+        key = keys[names.index(selected)]
+        action, ok = QInputDialog.getItem(self, "Manage workspaces", self.projects[key], ["Duplicate", "Move up", "Move down", "Delete"], 0, False)
+        if not ok:
+            return
+        if action == "Duplicate":
+            name, ok = QInputDialog.getText(self, "Duplicate workspace", "Name", text=self.projects[key] + " copy")
+            if not ok or not name.strip():
+                return
+            for window in self.windows:
+                if window.project_id == key:
+                    window.save_project()
+            new_key = uuid.uuid4().hex
+            source = ProjectSettings(self.root_settings, key)
+            target = ProjectSettings(self.root_settings, new_key)
+            fields = ["chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
+            for field in fields:
+                value = source.value(field)
+                if value is not None:
+                    target.setValue(field, value)
+            prefix = "" if key == "default" else "workspace/" + key + "/"
+            for field in self.root_settings.allKeys():
+                if field.startswith(prefix + "terminal"):
+                    relative = field[len(prefix):]
+                    target.setValue(relative, self.root_settings.value(field))
+            self.projects[new_key] = name.strip()
+        elif action == "Delete":
+            if len(self.projects) <= 1 or any(key in w.sessions for w in self.windows):
+                QMessageBox.information(self, "Delete workspace", "Close the window holding this workspace first. At least one workspace must remain.")
+                return
+            if QMessageBox.question(self, "Delete workspace", "Delete settings for " + self.projects[key] + "? Repository and local files will not be deleted.") != QMessageBox.StandardButton.Yes:
+                return
+            del self.projects[key]
+            if key != "default":
+                self.root_settings.remove("workspace/" + key)
+            else:
+                for field in self.root_settings.allKeys():
+                    if field in ("chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
+                        self.root_settings.remove(field)
+        else:
+            index = keys.index(key)
+            other = index + (-1 if action == "Move up" else 1)
+            if 0 <= other < len(keys):
+                keys[index], keys[other] = keys[other], keys[index]
+                self.projects = {k: self.projects[k] for k in keys}
+        self.save_project()
         self.refresh_projects()
 
     def rename_project(self):
