@@ -1,6 +1,7 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Clear terminal": "Очистить терминал",
     "Chat font size": "Размер текста чата",
     "Continue chat": "Дальше — дополнить и отправить сообщение",
     "Continue sent": "Сообщение отправлено",
