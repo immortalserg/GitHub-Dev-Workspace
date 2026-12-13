@@ -24,7 +24,7 @@ class FlowLayout(QLayout):
         return self.items.pop(index) if 0 <= index < len(self.items) else None
 
     def expandingDirections(self):
-        return Qt.Orientation.Horizontal
+        return Qt.Orientation(0)
 
     def hasHeightForWidth(self):
         return True
@@ -39,7 +39,7 @@ class FlowLayout(QLayout):
         return size
 
     def sizeHint(self):
-        return self.minimumSize()
+        return QSize(sum(item.sizeHint().width() + self.spacing() for item in self.items), self.minimumSize().height())
 
     def setGeometry(self, rect):
         super().setGeometry(rect)
