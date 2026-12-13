@@ -1,4 +1,5 @@
 import sys
+from actions_panel import ActionsPanel
 import os
 from PySide6.QtCore import QUrl, QStandardPaths
 from PySide6.QtWidgets import QPushButton, QHBoxLayout
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.2.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.3.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -19,7 +20,8 @@ class Workspace(QMainWindow):
         self.horizontal.setChildrenCollapsible(False)
         self.vertical.setChildrenCollapsible(False)
         chat = self.chat_panel()
-        actions = self.panel("GitHub Actions", "API integration pending")
+        self.actions = ActionsPanel(self.settings)
+        actions = self.actions
         terminal = self.panel("Terminal", "PTY integration pending")
         self.horizontal.addWidget(chat)
         self.vertical.addWidget(actions)
@@ -77,6 +79,7 @@ class Workspace(QMainWindow):
         layout.addWidget(body)
         return widget
     def closeEvent(self, event):
+        self.actions.stop()
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("horizontal", self.horizontal.saveState())
         self.settings.setValue("vertical", self.vertical.saveState())
