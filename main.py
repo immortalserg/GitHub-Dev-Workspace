@@ -1,4 +1,5 @@
 from ui_icons import icon_button
+from flow_layout import FlowLayout
 from updater import Updater
 from settings_backup import export_settings, read_backup, apply_backup
 from i18n import tr, language
@@ -77,7 +78,7 @@ class Workspace(QMainWindow):
         self.horizontal.addWidget(self.vertical)
         root = QWidget()
         layout = QVBoxLayout(root)
-        bar = QHBoxLayout()
+        bar = FlowLayout()
         bar.addWidget(QLabel(tr("Workspace")))
         self.project_picker = QComboBox()
         for key, name in self.projects.items():
@@ -92,6 +93,11 @@ class Workspace(QMainWindow):
         self.layout_picker = QComboBox()
         self.layout_picker.addItems([tr("Side by side"), tr("Vertical column")])
         bar.addWidget(self.layout_picker)
+        self.actions_visible = QCheckBox(tr('Show Actions'))
+        self.terminal_visible = QCheckBox(tr('Show terminal'))
+        for check in (self.actions_visible, self.terminal_visible):
+            bar.addWidget(check)
+            check.toggled.connect(self.update_panel_visibility)
         lang = QComboBox()
         lang.addItems(['English', 'Русский'])
         lang.setCurrentIndex(1 if language() == 'ru' else 0)
@@ -132,8 +138,25 @@ class Workspace(QMainWindow):
             hide_button = icon_button('Hide to tray')
             hide_button.clicked.connect(self.hide_to_tray)
             bar.addWidget(hide_button)
+        self.restore_panel_visibility()
         QTimer.singleShot(0, self.ensure_visible)
         QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def restore_panel_visibility(self):
+        for check, key in ((self.actions_visible, "show_actions"), (self.terminal_visible, "show_terminal")):
+            check.blockSignals(True)
+            check.setChecked(self.settings.value(key, True, type=bool))
+            check.blockSignals(False)
+        self.update_panel_visibility()
+
+    def update_panel_visibility(self):
+        actions = self.actions_visible.isChecked()
+        terminal = self.terminal_visible.isChecked()
+        self.actions.setVisible(actions)
+        self.terminal_stack.setVisible(terminal)
+        self.vertical.setVisible(actions or terminal)
+        self.settings.setValue("show_actions", actions)
+        self.settings.setValue("show_terminal", terminal)
 
     def export_backup(self):
         path, _ = QFileDialog.getSaveFileName(self, tr("Export settings"), "workspace-backup.json", "JSON (*.json)")
@@ -308,7 +331,7 @@ class Workspace(QMainWindow):
             new_key = uuid.uuid4().hex
             source = ProjectSettings(self.root_settings, key)
             target = ProjectSettings(self.root_settings, new_key)
-            fields = ["chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
+            fields = ["show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
             for field in fields:
                 value = source.value(field)
                 if value is not None:
@@ -330,7 +353,7 @@ class Workspace(QMainWindow):
                 self.root_settings.remove("workspace/" + key)
             else:
                 for field in self.root_settings.allKeys():
-                    if field in ("chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
+                    if field in ("show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
                         self.root_settings.remove(field)
         else:
             index = keys.index(key)
@@ -383,6 +406,7 @@ class Workspace(QMainWindow):
         self.layout_picker.setCurrentIndex(self.settings.value("layout_mode", 0, type=int))
         self.layout_picker.blockSignals(False)
         self.change_layout(self.layout_picker.currentIndex())
+        self.restore_panel_visibility()
         if hasattr(self, "browser"):
             self.restore_chat_zoom()
             url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
@@ -395,7 +419,7 @@ class Workspace(QMainWindow):
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             layout.addWidget(QLabel("ChatGPT (headless test)"))
             return widget
-        toolbar = QHBoxLayout()
+        toolbar = FlowLayout()
         layout.addLayout(toolbar)
         self.browser = QWebEngineView(widget)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
@@ -425,7 +449,6 @@ class Workspace(QMainWindow):
         self.restore_chat_zoom()
         self.chat_zoom.currentIndexChanged.connect(self.change_chat_zoom)
         toolbar.addWidget(self.chat_zoom)
-        toolbar.addStretch()
         layout.addWidget(self.browser)
         url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
         if url.scheme() != "https" or url.host() != "chatgpt.com":
