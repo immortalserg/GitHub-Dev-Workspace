@@ -6,12 +6,19 @@ import struct
 import signal
 import codecs
 import pyte
-from PySide6.QtCore import Qt, QSocketNotifier, Signal
-from PySide6.QtGui import QFont, QTextCursor
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QPlainTextEdit
+from PySide6.QtCore import Qt, QSocketNotifier, Signal, QSettings, QTimer
+from PySide6.QtGui import QFont, QTextCursor, QTextCharFormat, QColor, QFontDatabase
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QPlainTextEdit, QFontDialog
 
 class TerminalView(QPlainTextEdit):
     typed = Signal(bytes)
+    zoom_requested = Signal(int)
+    def wheelEvent(self, event):
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoom_requested.emit(1 if event.angleDelta().y() > 0 else -1)
+            event.accept()
+        else:
+            super().wheelEvent(event)
     def keyPressEvent(self, event):
         key = event.key()
         mods = event.modifiers()
@@ -59,18 +66,45 @@ class TerminalPanel(QWidget):
         layout.addLayout(bar)
         self.view = TerminalView()
         self.view.setReadOnly(True)
-        self.view.setFont(QFont("Monospace", 10))
+        self.font_settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        font.setPointSize(10)
+        saved = self.font_settings.value("terminal_font", "")
+        if saved:
+            font.fromString(saved)
+        self.view.setFont(font)
+        self.view.zoom_requested.connect(self.zoom_font)
+        font_button = QPushButton("Font…")
+        font_button.clicked.connect(self.choose_font)
+        bar.insertWidget(1, font_button)
+        self.view.setStyleSheet("QPlainTextEdit { background: #15181d; color: #e4e7eb; }")
+        self.view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.view.typed.connect(self.write)
         layout.addWidget(self.view)
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             self.start()
 
+    def choose_font(self):
+        font, ok = QFontDialog.getFont(self.view.font(), self, "Terminal font", QFontDialog.FontDialogOption.MonospacedFonts)
+        if ok:
+            self.apply_font(font)
+
+    def zoom_font(self, delta):
+        font = self.view.font()
+        font.setPointSize(max(6, min(32, font.pointSize() + delta)))
+        self.apply_font(font)
+
+    def apply_font(self, font):
+        self.view.setFont(font)
+        self.font_settings.setValue("terminal_font", font.toString())
+        QTimer.singleShot(0, self.resize_terminal)
+
     def start(self):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.chdir(self.initial_cwd if os.path.isdir(self.initial_cwd) else os.path.expanduser("~"))
-            os.environ["TERM"] = "xterm"
+            os.environ["TERM"] = "xterm-256color"
             os.execvp("bash", ["bash", "-i"])
         os.set_blocking(self.fd, False)
         self.notifier = QSocketNotifier(self.fd, QSocketNotifier.Type.Read, self)
@@ -79,7 +113,7 @@ class TerminalPanel(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.resize_terminal()
+        QTimer.singleShot(0, self.resize_terminal)
 
     def resize_terminal(self):
         if self.fd is None:
@@ -87,6 +121,8 @@ class TerminalPanel(QWidget):
         metrics = self.view.fontMetrics()
         cols = max(10, self.view.viewport().width() // max(1, metrics.horizontalAdvance("M")))
         rows = max(2, self.view.viewport().height() // max(1, metrics.height()))
+        if (rows, cols) == (self.screen.lines, self.screen.columns):
+            return
         self.screen.resize(lines=rows, columns=cols)
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
@@ -110,14 +146,63 @@ class TerminalPanel(QWidget):
         decoded = self.decoder.decode(data)
         self.output_log += decoded
         self.stream.feed(decoded)
-        history = ["".join(line[x].data for x in range(self.screen.columns)).rstrip() for line in self.screen.history.top]
-        self.view.setPlainText("\n".join(history + self.screen.display))
+        self.render()
+
+    def render(self):
+        history = list(self.screen.history.top)
+        lines = history + [self.screen.buffer[y] for y in range(self.screen.lines)]
+        scroll = self.view.verticalScrollBar()
+        old_scroll = scroll.value()
+        follow = old_scroll >= scroll.maximum() - 2
+        document = self.view.document()
+        cursor = QTextCursor(document)
+        cursor.beginEditBlock()
+        cursor.select(QTextCursor.SelectionType.Document)
+        cursor.removeSelectedText()
+        palette = {"black":"#20242b","red":"#ef6666","green":"#86d98a","brown":"#e6c36a","yellow":"#e6c36a","blue":"#82aaff","magenta":"#d99af5","cyan":"#75d9df","white":"#e4e7eb","brightblack":"#777f89","brightred":"#ff8888","brightgreen":"#a5efa5","brightyellow":"#ffe08a","brightblue":"#a5c7ff","brightmagenta":"#efb4ff","brightcyan":"#a5f4f4","brightwhite":"#ffffff"}
+        def color(value, default):
+            if value == "default":
+                return QColor(default)
+            result = QColor(palette.get(value, "#" + value if len(value) == 6 else value))
+            return result if result.isValid() else QColor(default)
+        formats = {}
+        for index, line in enumerate(lines):
+            if index:
+                cursor.insertBlock()
+            previous = None
+            chunk = []
+            for x in range(self.screen.columns):
+                cell = line[x]
+                key = (cell.fg, cell.bg, cell.bold, cell.italics, cell.underscore, cell.strikethrough, cell.reverse)
+                if key != previous and chunk:
+                    cursor.insertText("".join(chunk), formats[previous])
+                    chunk = []
+                if key not in formats:
+                    fg, bg, bold, italic, underline, strike, reverse = key
+                    foreground = color(fg, "#e4e7eb")
+                    background = color(bg, "#15181d")
+                    fmt = QTextCharFormat()
+                    fmt.setForeground(background if reverse else foreground)
+                    fmt.setBackground(foreground if reverse else background)
+                    fmt.setFontWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
+                    fmt.setFontItalic(italic)
+                    fmt.setFontUnderline(underline)
+                    fmt.setFontStrikeOut(strike)
+                    formats[key] = fmt
+                previous = key
+                chunk.append(cell.data)
+            if chunk:
+                cursor.insertText("".join(chunk), formats[previous])
+        cursor.endEditBlock()
         cursor = self.view.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.Start)
         cursor.movePosition(QTextCursor.MoveOperation.Down, QTextCursor.MoveMode.MoveAnchor, len(history) + self.screen.cursor.y)
         cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.MoveAnchor, self.screen.cursor.x)
         self.view.setTextCursor(cursor)
-        self.view.ensureCursorVisible()
+        if follow:
+            self.view.ensureCursorVisible()
+        else:
+            scroll.setValue(old_scroll)
 
     def working_directory(self):
         try:
