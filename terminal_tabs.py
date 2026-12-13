@@ -76,9 +76,11 @@ class TerminalTabs(QWidget):
         if panel:
             panel.stage_code(code)
 
-    def stop(self):
+    def save(self):
         entries = [{"name": self.tabs.tabText(i), "cwd": self.tabs.widget(i).working_directory()} for i in range(self.tabs.count())]
         self.settings.setValue("terminal_tabs", json.dumps(entries))
         self.settings.setValue("terminal_active", self.tabs.currentIndex())
+    def stop(self):
+        self.save()
         for i in range(self.tabs.count()):
             self.tabs.widget(i).stop()
