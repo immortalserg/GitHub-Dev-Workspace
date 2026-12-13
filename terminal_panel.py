@@ -37,15 +37,25 @@ class TerminalView(QPlainTextEdit):
             self.typed.emit(event.text().encode())
 
 class TerminalPanel(QWidget):
+    to_chat = Signal(str, int)
     def __init__(self):
         super().__init__()
+        self.output_log = ''
+        self.copied_offset = 0
+        self.pending = False
         self.fd = None
         self.pid = None
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.screen = pyte.HistoryScreen(100, 25, history=3000)
         self.stream = pyte.Stream(self.screen)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Terminal — Bash"))
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Terminal — Bash"))
+        bar.addStretch()
+        self.send_button = QPushButton("New → ChatGPT")
+        self.send_button.clicked.connect(self.send_new)
+        bar.addWidget(self.send_button)
+        layout.addLayout(bar)
         self.view = TerminalView()
         self.view.setReadOnly(True)
         self.view.setFont(QFont("Monospace", 10))
@@ -95,7 +105,9 @@ class TerminalPanel(QWidget):
         if not data:
             self.notifier.setEnabled(False)
             return
-        self.stream.feed(self.decoder.decode(data))
+        decoded = self.decoder.decode(data)
+        self.output_log += decoded
+        self.stream.feed(decoded)
         history = ["".join(line[x].data for x in range(self.screen.columns)).rstrip() for line in self.screen.history.top]
         self.view.setPlainText("\n".join(history + self.screen.display))
         cursor = self.view.textCursor()
@@ -104,6 +116,28 @@ class TerminalPanel(QWidget):
         cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.MoveAnchor, self.screen.cursor.x)
         self.view.setTextCursor(cursor)
         self.view.ensureCursorVisible()
+
+    def send_new(self):
+        if self.pending:
+            return
+        import re
+        end = len(self.output_log)
+        raw = self.output_log[self.copied_offset:end]
+        clean = re.sub(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)', '', raw)
+        clean = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', clean)
+        clean = clean.replace('\r\n', '\n').replace('\r', '\n')
+        clean = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', clean)
+        if not clean.strip():
+            return
+        self.pending = True
+        self.send_button.setEnabled(False)
+        self.to_chat.emit(clean, end)
+
+    def acknowledge(self, end, success):
+        if success:
+            self.copied_offset = end
+        self.pending = False
+        self.send_button.setEnabled(True)
 
     def stop(self):
         if self.fd is not None:
