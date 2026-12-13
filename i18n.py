@@ -1,6 +1,8 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Change layout": "Изменить расположение панелей",
+    "Language": "Язык",
     'Show Actions': 'Показывать Actions',
     'Show terminal': 'Показывать терминал',
     "Clear terminal": "Очистить терминал",
