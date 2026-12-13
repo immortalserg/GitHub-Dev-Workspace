@@ -115,7 +115,7 @@ class Workspace(QMainWindow):
         bar.addWidget(update_button)
         self.layout_picker.currentIndexChanged.connect(self.change_layout)
         layout.addLayout(bar)
-        layout.addWidget(self.horizontal)
+        layout.addWidget(self.horizontal, 1)
         self.setCentralWidget(root)
         self.horizontal.setSizes([750, 750])
         self.vertical.setSizes([350, 550])
@@ -449,7 +449,7 @@ class Workspace(QMainWindow):
         self.restore_chat_zoom()
         self.chat_zoom.currentIndexChanged.connect(self.change_chat_zoom)
         toolbar.addWidget(self.chat_zoom)
-        layout.addWidget(self.browser)
+        layout.addWidget(self.browser, 1)
         url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
         if url.scheme() != "https" or url.host() != "chatgpt.com":
             url = QUrl("https://chatgpt.com/")
