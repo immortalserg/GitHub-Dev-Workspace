@@ -1,6 +1,13 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Check updates": "Проверить обновления",
+    "Local changes detected. Update cancelled.": "Обнаружены локальные изменения. Обновление отменено.",
+    "Local commits detected. Update cancelled.": "Обнаружены локальные коммиты. Обновление отменено.",
+    "No updates available.": "Обновлений нет.",
+    "New commits available: ": "Доступно новых коммитов: ",
+    "Install update? Restart the application afterwards.": "Установить обновление? Затем перезапустите приложение.",
+    "Update installed. Close all windows and restart.": "Обновление установлено. Закройте все окна и перезапустите приложение.",
     "Backup settings": "Резервная копия",
     "Export settings": "Экспорт настроек",
     "Import settings": "Импорт настроек",
