@@ -88,7 +88,7 @@ class TerminalPanel(QWidget):
             self.start()
 
     def choose_font(self):
-        font, ok = QFontDialog.getFont(self.view.font(), self, tr("Terminal font"), QFontDialog.FontDialogOption.MonospacedFonts)
+        ok, font = QFontDialog.getFont(self.view.font(), self, tr("Terminal font"), QFontDialog.FontDialogOption.MonospacedFonts)
         if ok:
             self.apply_font(font)
 
