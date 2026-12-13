@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.5.3")
+        self.setWindowTitle("GitHub Dev Workspace — 0.5.4")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -97,25 +97,31 @@ class Workspace(QMainWindow):
                         document.title = 'WORKSPACE_CODE:' + JSON.stringify({text:code.innerText, nonce:Date.now()});
                     });
                     let parent = pre.parentElement;
-                    let copy = null;
-                    for (let depth = 0; parent && depth < 6; depth++, parent = parent.parentElement) {
+                    let anchor = null;
+                    const codeRect = code.getBoundingClientRect();
+                    for (let depth = 0; parent && depth < 8; depth++, parent = parent.parentElement) {
                         if (parent.querySelectorAll('pre').length !== 1) break;
-                        const candidates = Array.from(parent.querySelectorAll('button')).filter(b => !pre.contains(b));
-                        copy = candidates.find(b => /copy|копир/i.test([b.getAttribute('aria-label'), b.getAttribute('title'), b.getAttribute('data-testid'), b.textContent].join(' ')));
-                        if (!copy) copy = candidates.find(b => b.querySelector('svg.lucide-copy, svg[class*="copy"]'));
-                        if (copy) break;
-                        if (candidates.length && candidates.length <= 3) {
-                            copy = candidates[candidates.length - 1];
+                        const candidates = Array.from(parent.querySelectorAll('button,[role="button"]')).filter(b => {
+                            const rect = b.getBoundingClientRect();
+                            return rect.width > 0 && rect.height > 0 && rect.bottom <= codeRect.top + 8 && rect.left > codeRect.left + codeRect.width / 2;
+                        });
+                        if (candidates.length) {
+                            candidates.sort((a,b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+                            anchor = candidates[0];
                             break;
                         }
                     }
-                    if (copy) {
-                        button.style.cssText = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px';
-                        copy.before(button);
+                    button.style.cssText = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px;white-space:nowrap';
+                    if (anchor) {
+                        anchor.before(button);
                     } else {
-                        pre.style.position = 'relative';
-                        button.style.cssText = 'position:absolute;right:8px;top:0;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:#333;cursor:pointer;font-size:12px;z-index:2';
-                        pre.insertBefore(button, pre.firstChild);
+                        const wrapper = pre.parentElement;
+                        wrapper.style.position = 'relative';
+                        button.style.position = 'absolute';
+                        button.style.right = '72px';
+                        button.style.top = '4px';
+                        button.style.zIndex = '10';
+                        wrapper.appendChild(button);
                     }
                 }
             };
