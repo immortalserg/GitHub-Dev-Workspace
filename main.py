@@ -79,30 +79,45 @@ class Workspace(QMainWindow):
         root = QWidget()
         layout = QVBoxLayout(root)
         bar = FlowLayout()
-        bar.addWidget(QLabel(tr("Workspace")))
+
         self.project_picker = QComboBox()
         for key, name in self.projects.items():
             self.project_picker.addItem(name, key)
         self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
         self.project_picker.currentIndexChanged.connect(self.switch_project)
-        bar.addWidget(self.project_picker, 1)
+        self.project_picker.hide()
+        project_button = icon_button(tr("Workspace"))
+        project_button.clicked.connect(self.choose_project_menu)
+        bar.addWidget(project_button)
         for label, action in ((tr("+ New"), self.new_project), (tr("Rename"), self.rename_project), (tr("Manage"), self.manage_projects), (tr("New Window"), self.new_window)):
             button = icon_button(label)
             button.clicked.connect(action)
             bar.addWidget(button)
         self.layout_picker = QComboBox()
         self.layout_picker.addItems([tr("Side by side"), tr("Vertical column")])
-        bar.addWidget(self.layout_picker)
-        self.actions_visible = QCheckBox(tr('Show Actions'))
-        self.terminal_visible = QCheckBox(tr('Show terminal'))
+        self.layout_picker.hide()
+        layout_button = icon_button(tr("Change layout"))
+        layout_button.clicked.connect(lambda: self.layout_picker.setCurrentIndex(1 - self.layout_picker.currentIndex()))
+        bar.addWidget(layout_button)
+        self.actions_visible = icon_button(tr("Show Actions"))
+        self.actions_visible.setCheckable(True)
+        self.terminal_visible = icon_button(tr("Show terminal"))
+        self.terminal_visible.setCheckable(True)
         for check in (self.actions_visible, self.terminal_visible):
+            check.setStyleSheet("QPushButton:checked { background: #35566d; border: 1px solid #78a8c8; }")
             bar.addWidget(check)
             check.toggled.connect(self.update_panel_visibility)
         lang = QComboBox()
         lang.addItems(['English', 'Русский'])
         lang.setCurrentIndex(1 if language() == 'ru' else 0)
         lang.currentIndexChanged.connect(self.change_language)
-        bar.addWidget(lang)
+        lang.hide()
+        lang_button = icon_button(tr("Language"))
+        lang_menu = QMenu(lang_button)
+        lang_menu.addAction("English", lambda: lang.setCurrentIndex(0))
+        lang_menu.addAction("Русский", lambda: lang.setCurrentIndex(1))
+        lang_button.setMenu(lang_menu)
+        bar.addWidget(lang_button)
         backup = icon_button(tr("Backup settings"))
         menu = QMenu(backup)
         menu.addAction(tr("Export settings"), self.export_backup)
@@ -141,6 +156,16 @@ class Workspace(QMainWindow):
         self.restore_panel_visibility()
         QTimer.singleShot(0, self.ensure_visible)
         QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def choose_project_menu(self):
+        menu = QMenu(self)
+        for index in range(self.project_picker.count()):
+            action = menu.addAction(self.project_picker.itemText(index))
+            action.setCheckable(True)
+            action.setChecked(index == self.project_picker.currentIndex())
+            action.triggered.connect(lambda checked=False, i=index: self.project_picker.setCurrentIndex(i))
+        from PySide6.QtGui import QCursor
+        menu.exec(QCursor.pos())
 
     def restore_panel_visibility(self):
         for check, key in ((self.actions_visible, "show_actions"), (self.terminal_visible, "show_terminal")):
