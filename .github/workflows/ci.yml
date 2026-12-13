@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q main.py
+      - run: |
+          python - <<'PY'
+          from PySide6.QtWidgets import QApplication
+          from main import Workspace
+          app = QApplication([])
+          window = Workspace()
+          assert window.horizontal.count() == 2
+          assert window.vertical.count() == 2
+          window.close()
+          PY
