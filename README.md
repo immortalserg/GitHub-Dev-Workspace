@@ -30,6 +30,8 @@ The repository currently requires authorized GitHub access. Launch GitHub Dev Wo
 
 Optional: run `bash install.sh --autostart` to enable desktop autostart, or `bash install.sh --no-autostart` to disable it.
 
+Chat page zoom is saved independently for each workspace.
+
 ## Usage
 
 Select a workspace, open a ChatGPT conversation and select a GitHub repository. The terminal supports multiple tabs and working directories. Use the code-block Terminal button to stage commands, review them and press Enter when ready. The terminal transfer button appends new output to the chat draft. The Continue button sends the draft with “Дальше” appended.
@@ -50,4 +52,4 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 
 Linux only. ChatGPT integration depends on the website interface and may need adjustments when it changes. Review all generated commands before executing them. Terminal staging checks foreground process and bracketed paste mode but is not a security sandbox. Terminal output may contain sensitive information; review it before sending. Settings backups are not encrypted and do not include browser cookies or GitHub credentials. Running terminal processes are not restored after restarting.
 
-Current status: release candidate; see GitHub Actions for test results.
+Version 1.0.0. See GitHub Actions for test results.
