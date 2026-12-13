@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — final hardening
+## 1.0.1 — final hardening
 
 - Reap terminal children on EOF and tab closure.
 - Bound terminal transfer history and coalesce rendering.
