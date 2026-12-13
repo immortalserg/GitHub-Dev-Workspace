@@ -1,4 +1,5 @@
 from ui_icons import icon_button
+from flow_layout import FlowLayout
 from i18n import tr, language
 import json
 from pathlib import Path
@@ -17,12 +18,12 @@ class ActionsPanel(QWidget):
         self.preferences = QSettings('ImmortalSerg', 'GitHubDevWorkspace')
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("GitHub Actions"))
-        bar = QHBoxLayout()
+        bar = FlowLayout()
         self.repo = QComboBox()
         self.repo.setEditable(True)
         self.repo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.repo.setEditText(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
-        self.repo.setMinimumWidth(180)
+        self.repo.setMinimumWidth(100)
         reload_repos = icon_button("↻")
         reload_repos.setToolTip(tr("Reload repositories"))
         self.branch = QLineEdit(settings.value("actions_branch", ""))
@@ -33,7 +34,7 @@ class ActionsPanel(QWidget):
         bar.addWidget(self.branch, 1)
         bar.addWidget(refresh)
         layout.addLayout(bar)
-        options = QHBoxLayout()
+        options = FlowLayout()
         for key, label, default in (("notify_success", tr("Success"), True), ("notify_failure", tr("Errors"), True), ("notify_sound", tr("Sound"), False)):
             check = QCheckBox(label)
             check.setChecked(self.preferences.value(key, default, type=bool))
