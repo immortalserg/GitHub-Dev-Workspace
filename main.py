@@ -40,7 +40,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc4")
+        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc5")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -214,7 +214,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc4 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc5 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -225,7 +225,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc4")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc5")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -384,6 +384,7 @@ class Workspace(QMainWindow):
         self.layout_picker.blockSignals(False)
         self.change_layout(self.layout_picker.currentIndex())
         if hasattr(self, "browser"):
+            self.restore_chat_zoom()
             url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
             self.browser.setUrl(url if url.scheme() == "https" and url.host() == "chatgpt.com" else QUrl("https://chatgpt.com/"))
         self.save_project()
@@ -417,6 +418,13 @@ class Workspace(QMainWindow):
         next_button = icon_button(tr("Continue chat"))
         next_button.clicked.connect(self.continue_chat)
         toolbar.addWidget(next_button)
+        self.chat_zoom = QComboBox()
+        self.chat_zoom.setToolTip(tr("Chat font size"))
+        for percent in (60, 70, 80, 90, 100, 110, 125, 150, 175, 200):
+            self.chat_zoom.addItem(str(percent) + "%", percent)
+        self.restore_chat_zoom()
+        self.chat_zoom.currentIndexChanged.connect(self.change_chat_zoom)
+        toolbar.addWidget(self.chat_zoom)
         toolbar.addStretch()
         layout.addWidget(self.browser)
         url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
@@ -427,6 +435,22 @@ class Workspace(QMainWindow):
         self.browser.loadFinished.connect(self.install_code_buttons)
         self.browser.page().titleChanged.connect(self.receive_code)
         return widget
+
+    def restore_chat_zoom(self):
+        percent = self.settings.value("chat_zoom", 100, type=int)
+        index = self.chat_zoom.findData(percent)
+        if index < 0:
+            index = self.chat_zoom.findData(100)
+        self.chat_zoom.blockSignals(True)
+        self.chat_zoom.setCurrentIndex(index)
+        self.chat_zoom.blockSignals(False)
+        self.browser.setZoomFactor(self.chat_zoom.currentData() / 100.0)
+
+    def change_chat_zoom(self, index):
+        percent = self.chat_zoom.itemData(index)
+        if percent is not None:
+            self.browser.setZoomFactor(percent / 100.0)
+            self.settings.setValue("chat_zoom", percent)
 
     def install_code_buttons(self, ok):
         if not ok or self.browser.url().host() != "chatgpt.com":
