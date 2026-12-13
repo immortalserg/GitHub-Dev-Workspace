@@ -1,3 +1,4 @@
+from ui_icons import icon_button
 from i18n import tr, language
 import sys
 from terminal_tabs import TerminalTabs
@@ -37,7 +38,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.6")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.6.1")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -83,7 +84,7 @@ class Workspace(QMainWindow):
         self.project_picker.currentIndexChanged.connect(self.switch_project)
         bar.addWidget(self.project_picker, 1)
         for label, action in ((tr("+ New"), self.new_project), (tr("Rename"), self.rename_project), (tr("Manage"), self.manage_projects), (tr("New Window"), self.new_window)):
-            button = QPushButton(label)
+            button = icon_button(label)
             button.clicked.connect(action)
             bar.addWidget(button)
         self.layout_picker = QComboBox()
@@ -112,11 +113,11 @@ class Workspace(QMainWindow):
         self.new_shortcut.activated.connect(self.new_window)
         self.quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), self)
         self.quit_shortcut.activated.connect(self.quit_all)
-        quit_button = QPushButton(tr("Quit All"))
+        quit_button = icon_button(tr("Quit All"))
         quit_button.clicked.connect(self.quit_all)
         bar.addWidget(quit_button)
         if QSystemTrayIcon.isSystemTrayAvailable():
-            hide_button = QPushButton('Hide to tray')
+            hide_button = icon_button('Hide to tray')
             hide_button.clicked.connect(self.hide_to_tray)
             bar.addWidget(hide_button)
         QTimer.singleShot(0, self.ensure_visible)
@@ -159,7 +160,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6.1 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -170,7 +171,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6.1")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -352,7 +353,7 @@ class Workspace(QMainWindow):
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
         for title, action in (("ChatGPT", lambda: self.browser.setUrl(QUrl("https://chatgpt.com/"))),
                               (tr("Back"), self.browser.back), (tr("Reload"), self.browser.reload)):
-            button = QPushButton(title)
+            button = icon_button(title)
             button.clicked.connect(action)
             toolbar.addWidget(button)
         confirm = QCheckBox(tr("Confirm commands"))
