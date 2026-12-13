@@ -1,0 +1,67 @@
+from pathlib import Path
+from PySide6.QtCore import QProcess, QObject, QProcessEnvironment
+from PySide6.QtWidgets import QMessageBox
+from i18n import tr
+
+class Updater(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        self.root = str(Path(__file__).resolve().parent)
+        self.process = QProcess(self)
+        self.process.setWorkingDirectory(self.root)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("GIT_TERMINAL_PROMPT", "0")
+        self.process.setProcessEnvironment(env)
+        self.process.finished.connect(self.finished)
+        self.process.errorOccurred.connect(self.failed)
+        self.phase = ""
+        self.busy = False
+
+    def run(self, phase, args):
+        self.phase = phase
+        self.busy = True
+        self.process.start("git", args)
+
+    def check(self):
+        if not self.busy:
+            self.run("status", ["status", "--porcelain", "--untracked-files=normal"])
+
+    def failed(self, error):
+        if error == QProcess.ProcessError.FailedToStart:
+            self.busy = False
+            QMessageBox.warning(self.window, tr("Check updates"), self.process.errorString())
+
+    def finished(self, code, status):
+        out = bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace").strip()
+        err = bytes(self.process.readAllStandardError()).decode("utf-8", "replace").strip()
+        self.busy = False
+        if code or status != QProcess.ExitStatus.NormalExit:
+            QMessageBox.warning(self.window, tr("Check updates"), err or out or "Git error")
+            return
+        if self.phase == "status":
+            if out:
+                QMessageBox.warning(self.window, tr("Check updates"), tr("Local changes detected. Update cancelled."))
+                return
+            self.run("fetch", ["fetch", "origin"])
+        elif self.phase == "fetch":
+            self.run("compare", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])
+        elif self.phase == "compare":
+            try:
+                ahead, behind = map(int, out.split())
+            except ValueError:
+                QMessageBox.warning(self.window, tr("Check updates"), out)
+                return
+            if ahead:
+                QMessageBox.warning(self.window, tr("Check updates"), tr("Local commits detected. Update cancelled."))
+            elif not behind:
+                QMessageBox.information(self.window, tr("Check updates"), tr("No updates available."))
+            elif QMessageBox.question(self.window, tr("Check updates"), tr("New commits available: ") + str(behind) + "\n" + tr("Install update? Restart the application afterwards.")) == QMessageBox.StandardButton.Yes:
+                self.run("recheck", ["status", "--porcelain", "--untracked-files=normal"])
+        elif self.phase == "recheck":
+            if out:
+                QMessageBox.warning(self.window, tr("Check updates"), tr("Local changes detected. Update cancelled."))
+            else:
+                self.run("merge", ["merge", "--ff-only", "@{upstream}"])
+        elif self.phase == "merge":
+            QMessageBox.information(self.window, tr("Check updates"), tr("Update installed. Close all windows and restart."))
