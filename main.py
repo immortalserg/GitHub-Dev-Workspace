@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.4.2")
+        self.setWindowTitle("GitHub Dev Workspace — 0.4.3")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -102,7 +102,7 @@ class Workspace(QMainWindow):
                 finish(False)
                 return
             clipboard = QApplication.clipboard()
-            clipboard.setText("\\n" + text)
+            clipboard.setText(("\n" if before.strip() else "") + text.lstrip("\n"))
             self.browser.setFocus()
             self.browser.page().triggerAction(QWebEnginePage.WebAction.Paste)
             from PySide6.QtCore import QTimer
