@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.5.2")
+        self.setWindowTitle("GitHub Dev Workspace — 0.5.3")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -96,12 +96,25 @@ class Workspace(QMainWindow):
                         event.stopPropagation();
                         document.title = 'WORKSPACE_CODE:' + JSON.stringify({text:code.innerText, nonce:Date.now()});
                     });
-                    const parent = pre.parentElement;
-                    const copy = parent && Array.from(parent.querySelectorAll('button')).find(b => /copy|копир/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + b.textContent));
-                    if (copy && !pre.contains(copy)) {
+                    let parent = pre.parentElement;
+                    let copy = null;
+                    for (let depth = 0; parent && depth < 6; depth++, parent = parent.parentElement) {
+                        if (parent.querySelectorAll('pre').length !== 1) break;
+                        const candidates = Array.from(parent.querySelectorAll('button')).filter(b => !pre.contains(b));
+                        copy = candidates.find(b => /copy|копир/i.test([b.getAttribute('aria-label'), b.getAttribute('title'), b.getAttribute('data-testid'), b.textContent].join(' ')));
+                        if (!copy) copy = candidates.find(b => b.querySelector('svg.lucide-copy, svg[class*="copy"]'));
+                        if (copy) break;
+                        if (candidates.length && candidates.length <= 3) {
+                            copy = candidates[candidates.length - 1];
+                            break;
+                        }
+                    }
+                    if (copy) {
                         button.style.cssText = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px';
                         copy.before(button);
                     } else {
+                        pre.style.position = 'relative';
+                        button.style.cssText = 'position:absolute;right:8px;top:0;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:#333;cursor:pointer;font-size:12px;z-index:2';
                         pre.insertBefore(button, pre.firstChild);
                     }
                 }
