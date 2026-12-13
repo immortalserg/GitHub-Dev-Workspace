@@ -52,4 +52,4 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 
 Linux only. ChatGPT integration depends on the website interface and may need adjustments when it changes. Review all generated commands before executing them. Terminal staging checks foreground process and bracketed paste mode but is not a security sandbox. Terminal output may contain sensitive information; review it before sending. Settings backups are not encrypted and do not include browser cookies or GitHub credentials. Running terminal processes are not restored after restarting.
 
-Version 1.0.1. See GitHub Actions for test results.
+Version 1.0.2. See GitHub Actions for test results.
