@@ -1,6 +1,8 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Terminal": "Терминал",
+    "Wait for the Bash prompt before inserting commands.": "Дождитесь приглашения Bash перед вставкой команд.",
     "Check updates": "Проверить обновления",
     "Local changes detected. Update cancelled.": "Обнаружены локальные изменения. Обновление отменено.",
     "Local commits detected. Update cancelled.": "Обнаружены локальные коммиты. Обновление отменено.",
