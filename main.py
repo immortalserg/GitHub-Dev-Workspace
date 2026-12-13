@@ -1,5 +1,5 @@
 import sys
-from terminal_panel import TerminalPanel
+from terminal_tabs import TerminalTabs
 import json
 from actions_panel import ActionsPanel
 import os
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.5.4")
+        self.setWindowTitle("GitHub Dev Workspace — 0.6.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -24,7 +24,7 @@ class Workspace(QMainWindow):
         chat = self.chat_panel()
         self.actions = ActionsPanel(self.settings)
         actions = self.actions
-        self.terminal = TerminalPanel()
+        self.terminal = TerminalTabs(self.settings)
         self.terminal.to_chat.connect(self.insert_chat_text)
         terminal = self.terminal
         self.horizontal.addWidget(chat)
@@ -156,13 +156,13 @@ class Workspace(QMainWindow):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.terminal.stage_code(editor.toPlainText())
 
-    def insert_chat_text(self, text, end):
+    def insert_chat_text(self, source, text, end):
         if not hasattr(self, "browser") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
-            self.terminal.acknowledge(end, False)
+            source.acknowledge(end, False)
             self.statusBar().showMessage("Open ChatGPT first", 5000)
             return
         if not text.strip():
-            self.terminal.acknowledge(end, False)
+            source.acknowledge(end, False)
             return
         script = """(() => {
             if (location.origin !== 'https://chatgpt.com') return null;
@@ -182,7 +182,7 @@ class Workspace(QMainWindow):
             return el.innerText || el.value || '';
         })()"""
         def finish(ok):
-            self.terminal.acknowledge(end, ok)
+            source.acknowledge(end, ok)
             self.statusBar().showMessage("Terminal output inserted into draft" if ok else "Could not verify insertion; check draft before retrying", 5000)
         def focused(before):
             if before is None:
