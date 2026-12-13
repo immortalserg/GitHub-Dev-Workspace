@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.4.3")
+        self.setWindowTitle("GitHub Dev Workspace — 0.5.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -67,7 +67,61 @@ class Workspace(QMainWindow):
             url = QUrl("https://chatgpt.com/")
         self.browser.setUrl(url)
         self.browser.urlChanged.connect(self.remember_chat)
+        self.browser.loadFinished.connect(self.install_code_buttons)
+        self.browser.page().titleChanged.connect(self.receive_code)
         return widget
+
+    def install_code_buttons(self, ok):
+        if not ok or self.browser.url().host() != "chatgpt.com":
+            return
+        self.browser.page().runJavaScript("""(() => {
+            if (location.origin !== 'https://chatgpt.com' || window.__workspaceButtons) return;
+            window.__workspaceButtons = true;
+            const scan = () => {
+                for (const pre of document.querySelectorAll('pre')) {
+                    if (pre.dataset.workspaceButton) continue;
+                    const code = pre.querySelector('code');
+                    if (!code) continue;
+                    pre.dataset.workspaceButton = '1';
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = '→ Terminal';
+                    button.style.cssText = 'display:block;margin:4px 8px;padding:4px 10px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px';
+                    button.addEventListener('click', event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        document.title = 'WORKSPACE_CODE:' + JSON.stringify({text:code.innerText, nonce:Date.now()});
+                    });
+                    pre.insertBefore(button, pre.firstChild);
+                }
+            };
+            new MutationObserver(scan).observe(document.body, {childList:true, subtree:true});
+            scan();
+        })()""")
+
+    def receive_code(self, title):
+        if not title.startswith("WORKSPACE_CODE:") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
+            return
+        try:
+            code = json.loads(title[len("WORKSPACE_CODE:"):])["text"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if not isinstance(code, str) or not code.strip():
+            return
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review code before inserting into terminal")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Review the command. Nothing is executed automatically."))
+        editor = QPlainTextEdit(code)
+        layout.addWidget(editor)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(700, 400)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.terminal.stage_code(editor.toPlainText())
 
     def insert_chat_text(self, text, end):
         if not hasattr(self, "browser") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
