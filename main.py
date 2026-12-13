@@ -469,6 +469,7 @@ class Workspace(QMainWindow):
                     button.textContent = '→ Terminal';
                     button.style.cssText = 'display:block;margin:4px 8px;padding:4px 10px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px';
                     button.addEventListener('click', event => {
+                        if (!event.isTrusted) return;
                         event.preventDefault();
                         event.stopPropagation();
                         document.title = 'WORKSPACE_CODE:' + JSON.stringify({text:code.innerText, nonce:Date.now()});
@@ -513,7 +514,7 @@ class Workspace(QMainWindow):
             code = json.loads(title[len("WORKSPACE_CODE:"):])["text"]
         except (ValueError, KeyError, TypeError):
             return
-        if not isinstance(code, str) or not code.strip():
+        if not isinstance(code, str) or not code.strip() or len(code) > 200000:
             return
         if not self.settings.value("confirm_commands", True, type=bool):
             self.terminal.stage_code(code)
@@ -530,8 +531,10 @@ class Workspace(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         dialog.resize(700, 400)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.terminal.stage_code(editor.toPlainText())
+        target = self.terminal
+        original_url = self.browser.url()
+        if dialog.exec() == QDialog.DialogCode.Accepted and self.terminal is target and self.browser.url() == original_url:
+            target.stage_code(editor.toPlainText())
 
     def continue_chat(self):
         if self.transfer_pending or Workspace.clipboard_owner is not None:
