@@ -1,3 +1,4 @@
+from ui_icons import icon_button
 from i18n import tr, language
 import json
 from pathlib import Path
@@ -22,11 +23,11 @@ class ActionsPanel(QWidget):
         self.repo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.repo.setEditText(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
         self.repo.setMinimumWidth(180)
-        reload_repos = QPushButton("↻")
+        reload_repos = icon_button("↻")
         reload_repos.setToolTip(tr("Reload repositories"))
         self.branch = QLineEdit(settings.value("actions_branch", ""))
         self.branch.setPlaceholderText(tr("All branches"))
-        refresh = QPushButton(tr("Refresh"))
+        refresh = icon_button(tr("Refresh"))
         bar.addWidget(self.repo, 3)
         bar.addWidget(reload_repos)
         bar.addWidget(self.branch, 1)
@@ -43,7 +44,7 @@ class ActionsPanel(QWidget):
         self.repo_status.setWordWrap(True)
         layout.addWidget(self.repo_status)
         self.run_id = None
-        self.back = QPushButton(tr("← Back to runs"))
+        self.back = icon_button(tr("← Back to runs"))
         self.back.hide()
         self.back.clicked.connect(self.back_to_runs)
         layout.addWidget(self.back)
