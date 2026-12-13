@@ -1,4 +1,9 @@
 import sys
+import os
+from PySide6.QtCore import QUrl, QStandardPaths
+from PySide6.QtWidgets import QPushButton, QHBoxLayout
+from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
     QVBoxLayout, QLabel, QPlainTextEdit, QComboBox)
@@ -6,14 +11,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.1.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.2.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
         self.vertical = QSplitter(Qt.Orientation.Vertical)
         self.horizontal.setChildrenCollapsible(False)
         self.vertical.setChildrenCollapsible(False)
-        chat = self.panel("ChatGPT", "Chat integration pending")
+        chat = self.chat_panel()
         actions = self.panel("GitHub Actions", "API integration pending")
         terminal = self.panel("Terminal", "PTY integration pending")
         self.horizontal.addWidget(chat)
@@ -29,6 +34,39 @@ class Workspace(QMainWindow):
             value = self.settings.value(key)
             if value is not None:
                 restore(value)
+    def chat_panel(self):
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            layout.addWidget(QLabel("ChatGPT (headless test)"))
+            return widget
+        toolbar = QHBoxLayout()
+        layout.addLayout(toolbar)
+        self.browser = QWebEngineView(widget)
+        root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+        self.profile = QWebEngineProfile("chatgpt", self)
+        self.profile.setPersistentStoragePath(os.path.join(root, "browser"))
+        self.profile.setCachePath(os.path.join(root, "cache"))
+        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        self.browser.setPage(QWebEnginePage(self.profile, self.browser))
+        for title, action in (("ChatGPT", lambda: self.browser.setUrl(QUrl("https://chatgpt.com/"))),
+                              ("Back", self.browser.back), ("Reload", self.browser.reload)):
+            button = QPushButton(title)
+            button.clicked.connect(action)
+            toolbar.addWidget(button)
+        toolbar.addStretch()
+        layout.addWidget(self.browser)
+        url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
+        if url.scheme() != "https" or url.host() != "chatgpt.com":
+            url = QUrl("https://chatgpt.com/")
+        self.browser.setUrl(url)
+        self.browser.urlChanged.connect(self.remember_chat)
+        return widget
+
+    def remember_chat(self, url):
+        if url.scheme() == "https" and url.host() == "chatgpt.com" and (url.path() == "/" or url.path().startswith("/c/")):
+            self.settings.setValue("chat_url", url.toString())
+
     def panel(self, title, placeholder):
         widget = QWidget()
         layout = QVBoxLayout(widget)
