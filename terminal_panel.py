@@ -117,6 +117,15 @@ class TerminalPanel(QWidget):
         self.view.setTextCursor(cursor)
         self.view.ensureCursorVisible()
 
+    def stage_code(self, code):
+        # Bash readline bracketed paste keeps multiline commands unexecuted.
+        if self.fd is None:
+            return
+        if any(ord(ch) < 32 and ch not in "\\n\\t" for ch in code):
+            return
+        self.write(b'\\x1b[200~' + code.rstrip('\\n').encode('utf-8') + b'\\x1b[201~')
+        self.view.setFocus()
+
     def send_new(self):
         if self.pending:
             return
