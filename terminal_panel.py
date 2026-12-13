@@ -61,6 +61,10 @@ class TerminalPanel(QWidget):
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.screen = pyte.HistoryScreen(100, 25, history=3000)
         self.stream = pyte.Stream(self.screen)
+        self.render_timer = QTimer(self)
+        self.render_timer.setSingleShot(True)
+        self.render_timer.setInterval(40)
+        self.render_timer.timeout.connect(self.render)
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
         bar.addWidget(QLabel(tr("Terminal — Bash")))
@@ -71,6 +75,7 @@ class TerminalPanel(QWidget):
         layout.addLayout(bar)
         self.view = TerminalView()
         self.view.setReadOnly(True)
+        self.view.setUndoRedoEnabled(False)
         self.font_settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setPointSize(10)
@@ -158,7 +163,8 @@ class TerminalPanel(QWidget):
         self.output_log += decoded
         self.trim_output()
         self.stream.feed(decoded)
-        self.render()
+        if not self.render_timer.isActive():
+            self.render_timer.start()
 
     def render(self):
         history = list(self.screen.history.top)
