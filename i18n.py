@@ -1,6 +1,11 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Backup settings": "Резервная копия",
+    "Export settings": "Экспорт настроек",
+    "Import settings": "Импорт настроек",
+    "Backup saved": "Резервная копия сохранена",
+    "Replace settings and close all terminal sessions? Restart the application afterwards.": "Заменить настройки и закрыть все терминалы? Затем перезапустите приложение.",
     "New terminal": "Новый терминал",
     "Open folder": "Открыть каталог",
     "Workspace": "Проект",
