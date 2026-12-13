@@ -1,3 +1,4 @@
+from i18n import tr, language
 import json
 import os
 from PySide6.QtCore import Signal
@@ -13,7 +14,7 @@ class TerminalTabs(QWidget):
         self.settings = settings
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
-        for title, action in (("+", self.new_tab), ("Folder…", self.choose_folder), ("Rename", self.rename)):
+        for title, action in (("+", self.new_tab), ("Folder…", self.choose_folder), (tr("Rename"), self.rename)):
             button = QPushButton(title)
             button.clicked.connect(action)
             bar.addWidget(button)
@@ -55,7 +56,7 @@ class TerminalTabs(QWidget):
         index = self.tabs.currentIndex()
         if index < 0:
             return
-        name, ok = QInputDialog.getText(self, "Rename terminal", "Name", text=self.tabs.tabText(index))
+        name, ok = QInputDialog.getText(self, tr("Rename terminal"), tr("Name"), text=self.tabs.tabText(index))
         if ok and name.strip():
             self.tabs.setTabText(index, name.strip())
 
@@ -63,7 +64,7 @@ class TerminalTabs(QWidget):
         panel = self.tabs.widget(index)
         if panel.pending:
             return
-        if QMessageBox.question(self, "Close terminal", "Close this Bash session and its running processes?") != QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, tr("Close terminal"), tr("Close this Bash session and its running processes?")) != QMessageBox.StandardButton.Yes:
             return
         panel.stop()
         self.tabs.removeTab(index)
