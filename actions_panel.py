@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from PySide6.QtCore import QProcess, QTimer, QUrl, Signal, QSettings
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -119,9 +120,10 @@ class ActionsPanel(QWidget):
                 continue
             if not self.preferences.value("notify_success" if success else "notify_failure", True, type=bool):
                 continue
-            title = "GitHub Actions: " + state
+            title = "GitHub Actions — " + ("SUCCESS" if success else "FAILED")
+            icon = Path(__file__).resolve().parent / "icons" / ("success.svg" if success else "failure.svg")
             message = key[0] + " — " + str(run.get("name") or "Workflow") + " [" + str(run.get("head_branch") or "") + "]"
-            QProcess.startDetached("notify-send", ["-a", "GitHub Dev Workspace", "-u", "normal" if success else "critical", title, message])
+            QProcess.startDetached("notify-send", ["-a", "GitHub Dev Workspace", "-i", str(icon), "-u", "normal" if success else "critical", title, message])
             if self.preferences.value("notify_sound", False, type=bool):
                 QApplication.beep()
         self.seen[key] = current
