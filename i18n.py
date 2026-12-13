@@ -1,6 +1,7 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Chat font size": "Размер текста чата",
     "Continue chat": "Дальше — дополнить и отправить сообщение",
     "Continue sent": "Сообщение отправлено",
     "Draft ready; send manually": "Черновик готов; отправьте вручную",
