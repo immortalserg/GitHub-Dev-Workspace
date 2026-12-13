@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.4.1")
+        self.setWindowTitle("GitHub Dev Workspace — 0.4.2")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -78,22 +78,45 @@ class Workspace(QMainWindow):
             self.terminal.acknowledge(end, False)
             return
         script = """(() => {
-            if (location.origin !== 'https://chatgpt.com') return false;
-            const el = document.querySelector('#prompt-textarea');
-            if (!el) return false;
+            if (location.origin !== 'https://chatgpt.com') return null;
+            const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+            if (!el) return null;
             el.focus();
-            const selection = window.getSelection();
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            range.collapse(false);
-            selection.removeAllRanges();
-            selection.addRange(range);
-            return document.execCommand('insertText', false, TEXT);
-        })()""".replace("TEXT", json.dumps("\n" + text))
-        def done(ok):
-            self.terminal.acknowledge(end, bool(ok))
-            self.statusBar().showMessage("Terminal output inserted into draft" if ok else "Could not insert output; open a chat and retry", 5000)
-        self.browser.page().runJavaScript(script, done)
+            if (el.tagName === 'TEXTAREA') {
+                el.setSelectionRange(el.value.length, el.value.length);
+            } else {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                range.collapse(false);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+            return el.innerText || el.value || '';
+        })()"""
+        def finish(ok):
+            self.terminal.acknowledge(end, ok)
+            self.statusBar().showMessage("Terminal output inserted into draft" if ok else "Could not verify insertion; check draft before retrying", 5000)
+        def focused(before):
+            if before is None:
+                finish(False)
+                return
+            clipboard = QApplication.clipboard()
+            clipboard.setText("\\n" + text)
+            self.browser.setFocus()
+            self.browser.page().triggerAction(QWebEnginePage.WebAction.Paste)
+            from PySide6.QtCore import QTimer
+            def verify():
+                check = """(() => {
+                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+                    return el ? (el.innerText || el.value || '') : null;
+                })()"""
+                def checked(after):
+                    normalize = lambda s: " ".join(s.split())
+                    finish(isinstance(after, str) and normalize(after).endswith(normalize(text)) and len(normalize(after)) > len(normalize(before)))
+                self.browser.page().runJavaScript(check, checked)
+            QTimer.singleShot(500, verify)
+        self.browser.page().runJavaScript(script, focused)
 
     def remember_chat(self, url):
         if url.scheme() == "https" and url.host() == "chatgpt.com" and (url.path() == "/" or url.path().startswith("/c/")):
