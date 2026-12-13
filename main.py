@@ -4,7 +4,7 @@ import json
 from actions_panel import ActionsPanel
 import os
 from PySide6.QtCore import QUrl, QStandardPaths
-from PySide6.QtWidgets import QPushButton, QHBoxLayout
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.5.1")
+        self.setWindowTitle("GitHub Dev Workspace — 0.5.2")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -60,6 +60,10 @@ class Workspace(QMainWindow):
             button = QPushButton(title)
             button.clicked.connect(action)
             toolbar.addWidget(button)
+        confirm = QCheckBox("Confirm commands")
+        confirm.setChecked(self.settings.value("confirm_commands", True, type=bool))
+        confirm.toggled.connect(lambda checked: self.settings.setValue("confirm_commands", checked))
+        toolbar.addWidget(confirm)
         toolbar.addStretch()
         layout.addWidget(self.browser)
         url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
@@ -92,7 +96,14 @@ class Workspace(QMainWindow):
                         event.stopPropagation();
                         document.title = 'WORKSPACE_CODE:' + JSON.stringify({text:code.innerText, nonce:Date.now()});
                     });
-                    pre.insertBefore(button, pre.firstChild);
+                    const parent = pre.parentElement;
+                    const copy = parent && Array.from(parent.querySelectorAll('button')).find(b => /copy|копир/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + b.textContent));
+                    if (copy && !pre.contains(copy)) {
+                        button.style.cssText = 'display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #777;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px';
+                        copy.before(button);
+                    } else {
+                        pre.insertBefore(button, pre.firstChild);
+                    }
                 }
             };
             new MutationObserver(scan).observe(document.body, {childList:true, subtree:true});
@@ -107,6 +118,9 @@ class Workspace(QMainWindow):
         except (ValueError, KeyError, TypeError):
             return
         if not isinstance(code, str) or not code.strip():
+            return
+        if not self.settings.value("confirm_commands", True, type=bool):
+            self.terminal.stage_code(code)
             return
         from PySide6.QtWidgets import QDialog, QDialogButtonBox
         dialog = QDialog(self)
