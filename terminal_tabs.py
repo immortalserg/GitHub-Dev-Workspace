@@ -1,3 +1,4 @@
+from ui_icons import icon_button
 from i18n import tr, language
 import json
 import os
@@ -15,7 +16,7 @@ class TerminalTabs(QWidget):
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
         for title, action in (("+", self.new_tab), ("Folder…", self.choose_folder), (tr("Rename"), self.rename)):
-            button = QPushButton(title)
+            button = icon_button(title)
             button.clicked.connect(action)
             bar.addWidget(button)
         bar.addStretch()
