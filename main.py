@@ -4,8 +4,8 @@ import json
 import uuid
 from actions_panel import ActionsPanel
 import os
-from PySide6.QtCore import QUrl, QStandardPaths
-from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog
+from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
     QVBoxLayout, QLabel, QPlainTextEdit, QComboBox)
 
 class ProjectSettings:
-    GLOBAL = {"geometry", "confirm_commands"}
+    GLOBAL = {"confirm_commands"}
     def __init__(self, root, key):
         self.root = root
         self.key = key
@@ -25,9 +25,13 @@ class ProjectSettings:
         self.root.setValue(self.path(name), value)
 
 class Workspace(QMainWindow):
-    def __init__(self):
+    windows = []
+    shared_profile = None
+    clipboard_owner = None
+
+    def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.7.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.8.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -36,11 +40,12 @@ class Workspace(QMainWindow):
             self.projects = {}
         if not self.projects:
             self.projects = {"default": "Default"}
-        self.project_id = self.root_settings.value("active_project", "default")
+        self.project_id = project_id or self.root_settings.value("active_project", "default")
         if self.project_id not in self.projects:
             self.project_id = next(iter(self.projects))
         self.settings = ProjectSettings(self.root_settings, self.project_id)
         self.sessions = {}
+        self.windows.append(self)
         self.transfer_pending = False
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -70,7 +75,7 @@ class Workspace(QMainWindow):
         self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
         self.project_picker.currentIndexChanged.connect(self.switch_project)
         bar.addWidget(self.project_picker, 1)
-        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project)):
+        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project), ("New Window", self.new_window)):
             button = QPushButton(label)
             button.clicked.connect(action)
             bar.addWidget(button)
@@ -85,6 +90,43 @@ class Workspace(QMainWindow):
             value = self.settings.value(key)
             if value is not None:
                 restore(value)
+    def refresh_projects(self):
+        for window in self.windows:
+            window.projects = dict(self.projects)
+            picker = window.project_picker
+            picker.blockSignals(True)
+            picker.clear()
+            for key, name in self.projects.items():
+                picker.addItem(name, key)
+            picker.setCurrentIndex(picker.findData(window.project_id))
+            picker.blockSignals(False)
+
+    def new_window(self):
+        occupied = {key for window in self.windows for key in window.sessions}
+        free = [key for key in self.projects if key not in occupied]
+        if free:
+            names = [self.projects[key] + " [" + key[:8] + "]" for key in free]
+            name, ok = QInputDialog.getItem(self, "New window", "Workspace", names, 0, False)
+            if not ok:
+                return
+            key = free[names.index(name)]
+        else:
+            name, ok = QInputDialog.getText(self, "New window", "New workspace name")
+            if not ok or not name.strip():
+                return
+            key = uuid.uuid4().hex
+            self.projects[key] = name.strip()
+            self.save_project()
+            self.refresh_projects()
+        window = Workspace(key)
+        if window.settings.value("geometry") is None:
+            other = next((s for s in QApplication.screens() if s != self.screen()), self.screen())
+            if other:
+                area = other.availableGeometry()
+                window.resize(min(1500, area.width()), min(900, area.height()))
+                window.move(area.topLeft())
+        window.show()
+
     def save_project(self):
         self.settings.setValue("actions_repo", self.actions.repo.currentText())
         self.settings.setValue("actions_branch", self.actions.branch.text())
@@ -103,6 +145,7 @@ class Workspace(QMainWindow):
         self.projects[key] = name.strip()
         self.project_picker.addItem(name.strip(), key)
         self.project_picker.setCurrentIndex(self.project_picker.count()-1)
+        self.refresh_projects()
 
     def rename_project(self):
         name, ok = QInputDialog.getText(self, "Rename workspace", "Name", text=self.projects[self.project_id])
@@ -110,12 +153,14 @@ class Workspace(QMainWindow):
             self.projects[self.project_id] = name.strip()
             self.project_picker.setItemText(self.project_picker.currentIndex(), name.strip())
             self.save_project()
+            self.refresh_projects()
 
     def switch_project(self, index):
         key = self.project_picker.itemData(index)
         if not key or key == self.project_id:
             return
-        if self.transfer_pending:
+        if self.transfer_pending or any(key in w.sessions for w in self.windows if w is not self):
+            self.statusBar().showMessage("Workspace reserved by another window or transfer pending", 5000)
             self.project_picker.blockSignals(True)
             self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
             self.project_picker.blockSignals(False)
@@ -155,10 +200,12 @@ class Workspace(QMainWindow):
         layout.addLayout(toolbar)
         self.browser = QWebEngineView(widget)
         root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
-        self.profile = QWebEngineProfile("chatgpt", self)
-        self.profile.setPersistentStoragePath(os.path.join(root, "browser"))
-        self.profile.setCachePath(os.path.join(root, "cache"))
-        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        if Workspace.shared_profile is None:
+            Workspace.shared_profile = QWebEngineProfile("chatgpt", QApplication.instance())
+            Workspace.shared_profile.setPersistentStoragePath(os.path.join(root, "browser"))
+            Workspace.shared_profile.setCachePath(os.path.join(root, "cache"))
+            Workspace.shared_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        self.profile = Workspace.shared_profile
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
         for title, action in (("ChatGPT", lambda: self.browser.setUrl(QUrl("https://chatgpt.com/"))),
                               ("Back", self.browser.back), ("Reload", self.browser.reload)):
@@ -286,8 +333,14 @@ class Workspace(QMainWindow):
             }
             return el.innerText || el.value || '';
         })()"""
+        if Workspace.clipboard_owner is not None:
+            source.acknowledge(end, False)
+            self.statusBar().showMessage("Another transfer is in progress", 5000)
+            return
+        Workspace.clipboard_owner = self
         self.transfer_pending = True
         def finish(ok):
+            Workspace.clipboard_owner = None
             self.transfer_pending = False
             source.acknowledge(end, ok)
             self.statusBar().showMessage("Terminal output inserted into draft" if ok else "Could not verify insertion; check draft before retrying", 5000)
@@ -326,6 +379,9 @@ class Workspace(QMainWindow):
         layout.addWidget(body)
         return widget
     def closeEvent(self, event):
+        if self.transfer_pending:
+            event.ignore()
+            return
         self.save_project()
         self.actions.stop()
         for panel in self.sessions.values():
@@ -333,10 +389,16 @@ class Workspace(QMainWindow):
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("horizontal", self.horizontal.saveState())
         self.settings.setValue("vertical", self.vertical.saveState())
+        self.windows.remove(self)
+        self.deleteLater()
         super().closeEvent(event)
 
 def main():
     app = QApplication(sys.argv)
+    lock = QLockFile(QDir.tempPath() + "/github-dev-workspace-" + str(os.getuid()) + ".lock")
+    if not lock.tryLock(0):
+        QMessageBox.information(None, "GitHub Dev Workspace", "Already running. Use New Window in the existing application.")
+        return 0
     app.setStyle("Fusion")
     app.setStyleSheet("QWidget { background: #20242b; color: #e4e7eb; } QPlainTextEdit { background: #15181d; border: 1px solid #414854; } QSplitter::handle { background: #555d69; }")
     window = Workspace()
