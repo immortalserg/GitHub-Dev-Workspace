@@ -40,7 +40,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc2")
+        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc3")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -214,7 +214,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc2 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc3 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -225,7 +225,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc2")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc3")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -526,7 +526,8 @@ class Workspace(QMainWindow):
                     if (!el || !button || button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
                     if (button.dataset.testid === 'stop-button' || document.querySelector('[data-testid="stop-button"]')) return false;
                     if (!((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
-                    if (button.dataset.testid !== 'send-button') return false;
+                    if (button.dataset.testid !== 'send-button' && button.id !== 'composer-submit-button') return false;
+                    if (button.dataset.testid && button.dataset.testid !== 'send-button') return false;
                     button.click();
                     return true;
                 })()""", lambda sent: window.statusBar().showMessage(tr("Continue sent") if sent else tr("Draft ready; send manually"), 5000))
