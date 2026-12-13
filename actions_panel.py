@@ -2,7 +2,7 @@ import json
 from PySide6.QtCore import QProcess, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem)
+    QLineEdit, QComboBox, QPushButton, QTreeWidget, QTreeWidgetItem)
 
 class ActionsPanel(QWidget):
     def __init__(self, settings):
@@ -11,11 +11,18 @@ class ActionsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("GitHub Actions"))
         bar = QHBoxLayout()
-        self.repo = QLineEdit(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
+        self.repo = QComboBox()
+        self.repo.setEditable(True)
+        self.repo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.repo.setEditText(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
+        self.repo.setMinimumWidth(180)
+        reload_repos = QPushButton("↻")
+        reload_repos.setToolTip("Reload repositories")
         self.branch = QLineEdit(settings.value("actions_branch", ""))
         self.branch.setPlaceholderText("All branches")
         refresh = QPushButton("Refresh")
         bar.addWidget(self.repo, 3)
+        bar.addWidget(reload_repos)
         bar.addWidget(self.branch, 1)
         bar.addWidget(refresh)
         layout.addLayout(bar)
@@ -33,15 +40,44 @@ class ActionsPanel(QWidget):
         self.timer.setInterval(10000)
         self.timer.timeout.connect(self.refresh)
         refresh.clicked.connect(self.refresh)
-        self.repo.returnPressed.connect(self.refresh)
+        self.repo.lineEdit().returnPressed.connect(self.refresh)
+        self.repo.activated.connect(lambda _: self.refresh())
+        self.repo_process = QProcess(self)
+        self.repo_process.finished.connect(self.repositories_loaded)
+        self.repo_process.errorOccurred.connect(lambda _: reload_repos.setToolTip(self.repo_process.errorString()))
+        reload_repos.clicked.connect(self.load_repositories)
+        QTimer.singleShot(0, self.load_repositories)
         self.branch.returnPressed.connect(self.refresh)
         self.timer.start()
         QTimer.singleShot(0, self.refresh)
 
+    def load_repositories(self):
+        if self.repo_process.state() == QProcess.ProcessState.NotRunning:
+            self.repo_process.start("gh", ["api", "--paginate", "--slurp", "user/repos?per_page=100&affiliation=owner,collaborator,organization_member&sort=full_name"])
+
+    def repositories_loaded(self, code, _status):
+        output = bytes(self.repo_process.readAllStandardOutput()).decode("utf-8", "replace")
+        error = bytes(self.repo_process.readAllStandardError()).decode("utf-8", "replace")
+        if code:
+            self.repo.setToolTip("Repository list error: " + error[:300])
+            return
+        try:
+            names = sorted({repo["full_name"] for page in json.loads(output) for repo in page}, key=str.casefold)
+        except (ValueError, KeyError, TypeError):
+            self.repo.setToolTip("Invalid repository list response")
+            return
+        current = self.repo.currentText()
+        self.repo.blockSignals(True)
+        self.repo.clear()
+        self.repo.addItems(names)
+        self.repo.setEditText(current)
+        self.repo.blockSignals(False)
+        self.repo.setToolTip(f"{len(names)} accessible repositories")
+
     def refresh(self):
         if self.process.state() != QProcess.ProcessState.NotRunning:
             return
-        repo = self.repo.text().strip()
+        repo = self.repo.currentText().strip()
         branch = self.branch.text().strip()
         if not repo or repo.count("/") != 1:
             self.status.setText("Enter owner/repository")
@@ -57,7 +93,7 @@ class ActionsPanel(QWidget):
     def finished(self, code, _status):
         output = bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
         error = bytes(self.process.readAllStandardError()).decode("utf-8", "replace")
-        if self.request_key != (self.repo.text().strip(), self.branch.text().strip()):
+        if self.request_key != (self.repo.currentText().strip(), self.branch.text().strip()):
             return
         if code:
             self.status.setText("GitHub error: " + error.strip()[:300])
@@ -85,6 +121,9 @@ class ActionsPanel(QWidget):
 
     def stop(self):
         self.timer.stop()
+        if self.repo_process.state() != QProcess.ProcessState.NotRunning:
+            self.repo_process.kill()
+            self.repo_process.waitForFinished(1000)
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
             self.process.waitForFinished(1000)
