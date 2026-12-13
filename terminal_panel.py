@@ -47,6 +47,7 @@ class TerminalView(QPlainTextEdit):
 
 class TerminalPanel(QWidget):
     to_chat = Signal(str, int)
+    LOG_LIMIT = 2_000_000
     def __init__(self, cwd=None):
         super().__init__()
         self.initial_cwd = cwd or os.getcwd()
@@ -155,6 +156,7 @@ class TerminalPanel(QWidget):
         self.mode_tail = modes[-8:]
         decoded = self.decoder.decode(data)
         self.output_log += decoded
+        self.trim_output()
         self.stream.feed(decoded)
         self.render()
 
@@ -236,6 +238,21 @@ class TerminalPanel(QWidget):
         self.write(b'\x1b[200~' + code.rstrip('\n').encode('utf-8') + b'\x1b[201~')
         self.view.setFocus()
 
+    def trim_output(self):
+        if self.pending:
+            return
+        excess = len(self.output_log) - self.LOG_LIMIT
+        if excess <= 0:
+            return
+        # Preserve a visible notice if unsent output must be discarded.
+        if excess > self.copied_offset:
+            notice = "[Earlier terminal output truncated]\n"
+            self.output_log = notice + self.output_log[-(self.LOG_LIMIT - len(notice)):]
+            self.copied_offset = 0
+        else:
+            self.output_log = self.output_log[excess:]
+            self.copied_offset -= excess
+
     def send_new(self):
         if self.pending:
             return
@@ -257,6 +274,7 @@ class TerminalPanel(QWidget):
             self.copied_offset = end
         self.pending = False
         self.send_button.setEnabled(True)
+        self.trim_output()
 
     def stop(self):
         if self.fd is not None:
