@@ -39,7 +39,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.7")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.8")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -209,7 +209,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.7 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.8 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -220,7 +220,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.7")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.8")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -590,6 +590,7 @@ class Workspace(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons', 'app.svg')))
     lock = QLockFile(QDir.tempPath() + "/github-dev-workspace-" + str(os.getuid()) + ".lock")
     socket_name = "github-dev-workspace-" + str(os.getuid())
     if not lock.tryLock(0):
@@ -661,7 +662,7 @@ def main():
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(app)
         Workspace.tray = tray
-        tray.setIcon(app.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon))
+        tray.setIcon(app.windowIcon())
         tray.setToolTip("GitHub Dev Workspace")
         menu = QMenu()
         def restore(window):
