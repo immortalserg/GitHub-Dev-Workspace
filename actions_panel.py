@@ -38,13 +38,6 @@ class ActionsPanel(QWidget):
             check.toggled.connect(lambda value, k=key: self.preferences.setValue(k, value))
             options.addWidget(check)
         layout.addLayout(options)
-        self.monitor = QProcess(self)
-        self.monitor.finished.connect(self.monitor_finished)
-        self.monitor_timer = QTimer(self)
-        self.monitor_timer.setInterval(15000)
-        self.monitor_timer.timeout.connect(self.monitor_refresh)
-        self.monitor_timer.start()
-        QTimer.singleShot(0, self.monitor_refresh)
         self.repo_status = QLabel("Loading repositories…")
         self.repo_status.setWordWrap(True)
         layout.addWidget(self.repo_status)
@@ -77,56 +70,6 @@ class ActionsPanel(QWidget):
         self.branch.returnPressed.connect(self.refresh)
         self.timer.start()
         QTimer.singleShot(0, self.refresh)
-
-    def monitor_refresh(self):
-        if self.monitor.state() != QProcess.ProcessState.NotRunning:
-            return
-        repo = self.repo.currentText().strip()
-        branch = self.branch.text().strip()
-        if repo.count("/") != 1:
-            return
-        self.monitor_key = (repo, branch)
-        args = ["api", "--method", "GET", "repos/" + repo + "/actions/runs", "-f", "per_page=30"]
-        if branch:
-            args += ["-f", "branch=" + branch]
-        self.monitor.start("gh", args)
-
-    def monitor_finished(self, code, _status):
-        output = bytes(self.monitor.readAllStandardOutput())
-        self.monitor.readAllStandardError()
-        if code or self.monitor_key != (self.repo.currentText().strip(), self.branch.text().strip()):
-            return
-        try:
-            runs = json.loads(output)["workflow_runs"]
-        except (ValueError, KeyError, TypeError):
-            return
-        latest = runs[0] if runs else {}
-        self.latest_changed.emit(latest.get("conclusion") or latest.get("status") or "")
-        key = self.monitor_key
-        previous = self.seen.get(key)
-        current = {}
-        for run in runs:
-            ident = (run.get("id"), run.get("run_attempt", 1))
-            state = run.get("conclusion") if run.get("status") == "completed" else None
-            current[ident] = state
-            if previous is None or not state or previous.get(ident) == state:
-                continue
-            token = (key[0], ident, state)
-            if token in self.notified:
-                continue
-            self.notified.add(token)
-            success = state == "success"
-            if not success and state not in ("failure", "timed_out", "action_required"):
-                continue
-            if not self.preferences.value("notify_success" if success else "notify_failure", True, type=bool):
-                continue
-            title = "GitHub Actions — " + ("SUCCESS" if success else "FAILED")
-            icon = Path(__file__).resolve().parent / "icons" / ("success.svg" if success else "failure.svg")
-            message = key[0] + " — " + str(run.get("name") or "Workflow") + " [" + str(run.get("head_branch") or "") + "]"
-            QProcess.startDetached("notify-send", ["-a", "GitHub Dev Workspace", "-i", str(icon), "-u", "normal" if success else "critical", title, message])
-            if self.preferences.value("notify_sound", False, type=bool):
-                QApplication.beep()
-        self.seen[key] = current
 
     def load_repositories(self):
         if self.repo_process.state() == QProcess.ProcessState.NotRunning:
@@ -240,10 +183,6 @@ class ActionsPanel(QWidget):
 
     def stop(self):
         self.timer.stop()
-        self.monitor_timer.stop()
-        if self.monitor.state() != QProcess.ProcessState.NotRunning:
-            self.monitor.kill()
-            self.monitor.waitForFinished(1000)
         if self.repo_process.state() != QProcess.ProcessState.NotRunning:
             self.repo_process.kill()
             self.repo_process.waitForFinished(1000)
