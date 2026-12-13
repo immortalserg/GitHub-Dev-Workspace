@@ -40,7 +40,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc3")
+        self.setWindowTitle("GitHub Dev Workspace — 1.0.0-rc4")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -214,7 +214,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc3 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc4 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -225,7 +225,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc3")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 1.0.0-rc4")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -515,22 +515,28 @@ class Workspace(QMainWindow):
         if self.browser.url().scheme() != "https" or self.browser.url().host() != "chatgpt.com":
             return
         window = self
+        original_url = self.browser.url()
         class ContinueTransfer:
             def acknowledge(self, end, ok):
-                if not ok:
+                if not ok or window.browser.url() != original_url:
                     return
+                def focused(ready):
+                    if not ready or window.browser.url() != original_url:
+                        window.statusBar().showMessage(tr("Draft ready; send manually"), 5000)
+                        return
+                    from PySide6.QtTest import QTest
+                    window.browser.setFocus()
+                    target = window.browser.focusProxy() or window.browser
+                    QTest.keyClick(target, Qt.Key.Key_Return)
+                    window.statusBar().showMessage(tr("Continue: Enter pressed"), 5000)
                 window.browser.page().runJavaScript("""(() => {
                     if (location.origin !== 'https://chatgpt.com') return false;
-                    const el = document.querySelector('#prompt-textarea');
-                    const button = document.querySelector('button[data-testid="send-button"], button#composer-submit-button');
-                    if (!el || !button || button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
-                    if (button.dataset.testid === 'stop-button' || document.querySelector('[data-testid="stop-button"]')) return false;
-                    if (!((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
-                    if (button.dataset.testid !== 'send-button' && button.id !== 'composer-submit-button') return false;
-                    if (button.dataset.testid && button.dataset.testid !== 'send-button') return false;
-                    button.click();
-                    return true;
-                })()""", lambda sent: window.statusBar().showMessage(tr("Continue sent") if sent else tr("Draft ready; send manually"), 5000))
+                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+                    if (!el || !((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
+                    if (document.querySelector('[data-testid="stop-button"]')) return false;
+                    el.focus();
+                    return document.activeElement === el;
+                })()""", focused)
         self.insert_chat_text(ContinueTransfer(), "Дальше", 0)
 
     def insert_chat_text(self, source, text, end):
