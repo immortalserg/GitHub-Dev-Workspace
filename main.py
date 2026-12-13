@@ -1,3 +1,4 @@
+from i18n import tr, language
 import sys
 from terminal_tabs import TerminalTabs
 import json
@@ -36,7 +37,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.5")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.6")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -74,20 +75,25 @@ class Workspace(QMainWindow):
         root = QWidget()
         layout = QVBoxLayout(root)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel("Workspace"))
+        bar.addWidget(QLabel(tr("Workspace")))
         self.project_picker = QComboBox()
         for key, name in self.projects.items():
             self.project_picker.addItem(name, key)
         self.project_picker.setCurrentIndex(self.project_picker.findData(self.project_id))
         self.project_picker.currentIndexChanged.connect(self.switch_project)
         bar.addWidget(self.project_picker, 1)
-        for label, action in (("+ New", self.new_project), ("Rename", self.rename_project), ("Manage", self.manage_projects), ("New Window", self.new_window)):
+        for label, action in ((tr("+ New"), self.new_project), (tr("Rename"), self.rename_project), (tr("Manage"), self.manage_projects), (tr("New Window"), self.new_window)):
             button = QPushButton(label)
             button.clicked.connect(action)
             bar.addWidget(button)
         self.layout_picker = QComboBox()
-        self.layout_picker.addItems(["Side by side", "Vertical column"])
+        self.layout_picker.addItems([tr("Side by side"), tr("Vertical column")])
         bar.addWidget(self.layout_picker)
+        lang = QComboBox()
+        lang.addItems(['English', 'Русский'])
+        lang.setCurrentIndex(1 if language() == 'ru' else 0)
+        lang.currentIndexChanged.connect(self.change_language)
+        bar.addWidget(lang)
         self.layout_picker.currentIndexChanged.connect(self.change_layout)
         layout.addLayout(bar)
         layout.addWidget(self.horizontal)
@@ -106,7 +112,7 @@ class Workspace(QMainWindow):
         self.new_shortcut.activated.connect(self.new_window)
         self.quit_shortcut = QShortcut(QKeySequence("Ctrl+Q"), self)
         self.quit_shortcut.activated.connect(self.quit_all)
-        quit_button = QPushButton("Quit All")
+        quit_button = QPushButton(tr("Quit All"))
         quit_button.clicked.connect(self.quit_all)
         bar.addWidget(quit_button)
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -115,6 +121,11 @@ class Workspace(QMainWindow):
             bar.addWidget(hide_button)
         QTimer.singleShot(0, self.ensure_visible)
         QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def change_language(self, index):
+        self.root_settings.setValue("language", "ru" if index else "en")
+        self.root_settings.sync()
+        QMessageBox.information(self, "Language / Язык", "Restart the application to apply the language.\nПерезапустите приложение для применения языка.")
 
     def hide_to_tray(self):
         if Workspace.tray is not None and Workspace.tray.isVisible():
@@ -148,7 +159,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.5 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -159,7 +170,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.5")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6")
 
     def refresh_projects(self):
         for window in self.windows:
@@ -177,12 +188,12 @@ class Workspace(QMainWindow):
         free = [key for key in self.projects if key not in occupied]
         if free:
             names = [self.projects[key] + " [" + key[:8] + "]" for key in free]
-            name, ok = QInputDialog.getItem(self, "New window", "Workspace", names, 0, False)
+            name, ok = QInputDialog.getItem(self, tr("New window"), tr("Workspace"), names, 0, False)
             if not ok:
                 return
             key = free[names.index(name)]
         else:
-            name, ok = QInputDialog.getText(self, "New window", "New workspace name")
+            name, ok = QInputDialog.getText(self, tr("New window"), tr("New workspace name"))
             if not ok or not name.strip():
                 return
             key = uuid.uuid4().hex
@@ -213,7 +224,7 @@ class Workspace(QMainWindow):
             self.save_windows()
 
     def new_project(self):
-        name, ok = QInputDialog.getText(self, "New workspace", "Name")
+        name, ok = QInputDialog.getText(self, tr("New workspace"), tr("Name"))
         if not ok or not name.strip():
             return
         key = uuid.uuid4().hex
@@ -225,15 +236,15 @@ class Workspace(QMainWindow):
     def manage_projects(self):
         names = [self.projects[k] + " [" + k[:8] + "]" for k in self.projects]
         keys = list(self.projects)
-        selected, ok = QInputDialog.getItem(self, "Manage workspaces", "Workspace", names, self.project_picker.currentIndex(), False)
+        selected, ok = QInputDialog.getItem(self, tr("Manage workspaces"), tr("Workspace"), names, self.project_picker.currentIndex(), False)
         if not ok:
             return
         key = keys[names.index(selected)]
-        action, ok = QInputDialog.getItem(self, "Manage workspaces", self.projects[key], ["Duplicate", "Move up", "Move down", "Delete"], 0, False)
+        action, ok = QInputDialog.getItem(self, tr("Manage workspaces"), self.projects[key], [tr("Duplicate"), tr("Move up"), tr("Move down"), tr("Delete")], 0, False)
         if not ok:
             return
-        if action == "Duplicate":
-            name, ok = QInputDialog.getText(self, "Duplicate workspace", "Name", text=self.projects[key] + " copy")
+        if action == tr("Duplicate"):
+            name, ok = QInputDialog.getText(self, tr("Duplicate workspace"), tr("Name"), text=self.projects[key] + " copy")
             if not ok or not name.strip():
                 return
             for window in self.windows:
@@ -253,11 +264,11 @@ class Workspace(QMainWindow):
                     relative = field[len(prefix):]
                     target.setValue(relative, self.root_settings.value(field))
             self.projects[new_key] = name.strip()
-        elif action == "Delete":
+        elif action == tr("Delete"):
             if len(self.projects) <= 1 or any(key in w.sessions for w in self.windows):
-                QMessageBox.information(self, "Delete workspace", "Close the window holding this workspace first. At least one workspace must remain.")
+                QMessageBox.information(self, tr("Delete workspace"), tr("Close the window holding this workspace first. At least one workspace must remain."))
                 return
-            if QMessageBox.question(self, "Delete workspace", "Delete settings for " + self.projects[key] + "? Repository and local files will not be deleted.") != QMessageBox.StandardButton.Yes:
+            if QMessageBox.question(self, tr("Delete workspace"), tr("Delete settings for ") + self.projects[key] + tr("? Repository and local files will not be deleted.")) != QMessageBox.StandardButton.Yes:
                 return
             del self.projects[key]
             if key != "default":
@@ -268,7 +279,7 @@ class Workspace(QMainWindow):
                         self.root_settings.remove(field)
         else:
             index = keys.index(key)
-            other = index + (-1 if action == "Move up" else 1)
+            other = index + (-1 if action == tr("Move up") else 1)
             if 0 <= other < len(keys):
                 keys[index], keys[other] = keys[other], keys[index]
                 self.projects = {k: self.projects[k] for k in keys}
@@ -276,7 +287,7 @@ class Workspace(QMainWindow):
         self.refresh_projects()
 
     def rename_project(self):
-        name, ok = QInputDialog.getText(self, "Rename workspace", "Name", text=self.projects[self.project_id])
+        name, ok = QInputDialog.getText(self, tr("Rename workspace"), tr("Name"), text=self.projects[self.project_id])
         if ok and name.strip():
             self.projects[self.project_id] = name.strip()
             self.project_picker.setItemText(self.project_picker.currentIndex(), name.strip())
@@ -340,11 +351,11 @@ class Workspace(QMainWindow):
         self.profile = Workspace.shared_profile
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
         for title, action in (("ChatGPT", lambda: self.browser.setUrl(QUrl("https://chatgpt.com/"))),
-                              ("Back", self.browser.back), ("Reload", self.browser.reload)):
+                              (tr("Back"), self.browser.back), (tr("Reload"), self.browser.reload)):
             button = QPushButton(title)
             button.clicked.connect(action)
             toolbar.addWidget(button)
-        confirm = QCheckBox("Confirm commands")
+        confirm = QCheckBox(tr("Confirm commands"))
         confirm.setChecked(self.settings.value("confirm_commands", True, type=bool))
         confirm.toggled.connect(lambda checked: self.settings.setValue("confirm_commands", checked))
         toolbar.addWidget(confirm)
@@ -427,9 +438,9 @@ class Workspace(QMainWindow):
             return
         from PySide6.QtWidgets import QDialog, QDialogButtonBox
         dialog = QDialog(self)
-        dialog.setWindowTitle("Review code before inserting into terminal")
+        dialog.setWindowTitle(tr("Review code before inserting into terminal"))
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Review the command. Nothing is executed automatically."))
+        layout.addWidget(QLabel(tr("Review the command. Nothing is executed automatically.")))
         editor = QPlainTextEdit(code)
         layout.addWidget(editor)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -620,14 +631,14 @@ def main():
                 window.new_window()
         def rebuild():
             menu.clear()
-            menu.addAction("Show all windows", show_all)
-            menu.addAction("Hide all windows", lambda: [w.hide_to_tray() for w in list(Workspace.windows)])
+            menu.addAction(tr("Show all windows"), show_all)
+            menu.addAction(tr("Hide all windows"), lambda: [w.hide_to_tray() for w in list(Workspace.windows)])
             menu.addSeparator()
             for window in Workspace.windows:
                 menu.addAction(window.projects[window.project_id], lambda checked=False, w=window: restore(w))
             menu.addSeparator()
-            menu.addAction("New window", new_window)
-            menu.addAction("Quit All", lambda: Workspace.windows[0].quit_all() if Workspace.windows else app.quit())
+            menu.addAction(tr("New window"), new_window)
+            menu.addAction(tr("Quit All"), lambda: Workspace.windows[0].quit_all() if Workspace.windows else app.quit())
         menu.aboutToShow.connect(rebuild)
         rebuild()
         tray.setContextMenu(menu)
