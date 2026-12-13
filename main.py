@@ -1,4 +1,5 @@
 import sys
+from terminal_panel import TerminalPanel
 import json
 from actions_panel import ActionsPanel
 import os
@@ -13,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.3.4")
+        self.setWindowTitle("GitHub Dev Workspace — 0.4.0")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
@@ -23,7 +24,8 @@ class Workspace(QMainWindow):
         chat = self.chat_panel()
         self.actions = ActionsPanel(self.settings)
         actions = self.actions
-        terminal = self.panel("Terminal", "PTY integration pending")
+        self.terminal = TerminalPanel()
+        terminal = self.terminal
         self.horizontal.addWidget(chat)
         self.vertical.addWidget(actions)
         self.vertical.addWidget(terminal)
@@ -102,6 +104,7 @@ class Workspace(QMainWindow):
         return widget
     def closeEvent(self, event):
         self.actions.stop()
+        self.terminal.stop()
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("horizontal", self.horizontal.saveState())
         self.settings.setValue("vertical", self.vertical.saveState())
