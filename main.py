@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
 class Workspace(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.5.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.5.1")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.resize(1500, 900)
         self.horizontal = QSplitter(Qt.Orientation.Horizontal)
