@@ -31,7 +31,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.8.0")
+        self.setWindowTitle("GitHub Dev Workspace — 0.8.1")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -79,6 +79,10 @@ class Workspace(QMainWindow):
             button = QPushButton(label)
             button.clicked.connect(action)
             bar.addWidget(button)
+        self.layout_picker = QComboBox()
+        self.layout_picker.addItems(["Side by side", "Vertical column"])
+        bar.addWidget(self.layout_picker)
+        self.layout_picker.currentIndexChanged.connect(self.change_layout)
         layout.addLayout(bar)
         layout.addWidget(self.horizontal)
         self.setCentralWidget(root)
@@ -90,6 +94,19 @@ class Workspace(QMainWindow):
             value = self.settings.value(key)
             if value is not None:
                 restore(value)
+        self.layout_picker.setCurrentIndex(self.settings.value("layout_mode", 0, type=int))
+        self.change_layout(self.layout_picker.currentIndex())
+    def change_layout(self, mode):
+        self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
+        self.settings.setValue("layout_mode", mode)
+        state = self.settings.value("layout_sizes_" + str(mode))
+        if state is not None:
+            self.horizontal.restoreState(state)
+        else:
+            self.horizontal.setSizes([500, 400] if mode else [750, 750])
+        self.vertical.setOrientation(Qt.Orientation.Vertical)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.8.1")
+
     def refresh_projects(self):
         for window in self.windows:
             window.projects = dict(self.projects)
@@ -128,6 +145,7 @@ class Workspace(QMainWindow):
         window.show()
 
     def save_project(self):
+        self.settings.setValue("layout_sizes_" + str(self.layout_picker.currentIndex()), self.horizontal.saveState())
         self.settings.setValue("actions_repo", self.actions.repo.currentText())
         self.settings.setValue("actions_branch", self.actions.branch.text())
         self.settings.setValue("horizontal", self.horizontal.saveState())
@@ -185,6 +203,10 @@ class Workspace(QMainWindow):
                 splitter.restoreState(state)
             else:
                 splitter.setSizes(sizes)
+        self.layout_picker.blockSignals(True)
+        self.layout_picker.setCurrentIndex(self.settings.value("layout_mode", 0, type=int))
+        self.layout_picker.blockSignals(False)
+        self.change_layout(self.layout_picker.currentIndex())
         if hasattr(self, "browser"):
             url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
             self.browser.setUrl(url if url.scheme() == "https" and url.host() == "chatgpt.com" else QUrl("https://chatgpt.com/"))
