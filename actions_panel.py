@@ -1,3 +1,4 @@
+from i18n import tr, language
 import json
 from pathlib import Path
 from PySide6.QtCore import QProcess, QTimer, QUrl, Signal, QSettings
@@ -22,34 +23,34 @@ class ActionsPanel(QWidget):
         self.repo.setEditText(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
         self.repo.setMinimumWidth(180)
         reload_repos = QPushButton("↻")
-        reload_repos.setToolTip("Reload repositories")
+        reload_repos.setToolTip(tr("Reload repositories"))
         self.branch = QLineEdit(settings.value("actions_branch", ""))
-        self.branch.setPlaceholderText("All branches")
-        refresh = QPushButton("Refresh")
+        self.branch.setPlaceholderText(tr("All branches"))
+        refresh = QPushButton(tr("Refresh"))
         bar.addWidget(self.repo, 3)
         bar.addWidget(reload_repos)
         bar.addWidget(self.branch, 1)
         bar.addWidget(refresh)
         layout.addLayout(bar)
         options = QHBoxLayout()
-        for key, label, default in (("notify_success", "Success", True), ("notify_failure", "Errors", True), ("notify_sound", "Sound", False)):
+        for key, label, default in (("notify_success", tr("Success"), True), ("notify_failure", tr("Errors"), True), ("notify_sound", tr("Sound"), False)):
             check = QCheckBox(label)
             check.setChecked(self.preferences.value(key, default, type=bool))
             check.toggled.connect(lambda value, k=key: self.preferences.setValue(k, value))
             options.addWidget(check)
         layout.addLayout(options)
-        self.repo_status = QLabel("Loading repositories…")
+        self.repo_status = QLabel(tr("Loading repositories…"))
         self.repo_status.setWordWrap(True)
         layout.addWidget(self.repo_status)
         self.run_id = None
-        self.back = QPushButton("← Back to runs")
+        self.back = QPushButton(tr("← Back to runs"))
         self.back.hide()
         self.back.clicked.connect(self.back_to_runs)
         layout.addWidget(self.back)
-        self.status = QLabel("Waiting for GitHub")
+        self.status = QLabel(tr("Waiting for GitHub"))
         layout.addWidget(self.status)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Status", "Workflow", "Branch", "Updated"])
+        self.tree.setHeaderLabels([tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
         self.tree.setRootIsDecorated(False)
         layout.addWidget(self.tree)
         self.tree.itemDoubleClicked.connect(self.open_run)
@@ -79,7 +80,7 @@ class ActionsPanel(QWidget):
         output = bytes(self.repo_process.readAllStandardOutput()).decode("utf-8", "replace")
         error = bytes(self.repo_process.readAllStandardError()).decode("utf-8", "replace")
         if code:
-            self.repo_status.setText("Repository list error: " + error[:300])
+            self.repo_status.setText(tr("Repository list error: ") + error[:300])
             return
         try:
             decoder = json.JSONDecoder()
@@ -91,7 +92,7 @@ class ActionsPanel(QWidget):
                 remaining = remaining[end:].strip()
             names = sorted({repo["full_name"] for repo in pages}, key=str.casefold)
         except (ValueError, KeyError, TypeError):
-            self.repo_status.setText("Invalid repository list response")
+            self.repo_status.setText(tr("Invalid repository list response"))
             return
         current = self.repo.currentText()
         self.repo.blockSignals(True)
@@ -107,7 +108,7 @@ class ActionsPanel(QWidget):
         repo = self.repo.currentText().strip()
         branch = self.branch.text().strip()
         if not repo or repo.count("/") != 1:
-            self.status.setText("Enter owner/repository")
+            self.status.setText(tr("Enter owner/repository"))
             return
         self.settings.setValue("actions_repo", repo)
         self.settings.setValue("actions_branch", branch)
@@ -126,17 +127,17 @@ class ActionsPanel(QWidget):
             QTimer.singleShot(0, self.refresh)
             return
         if code:
-            self.status.setText("GitHub error: " + error.strip()[:300])
+            self.status.setText(tr("GitHub error: ") + error.strip()[:300])
             return
         try:
             data = json.loads(output)
             runs = data["jobs" if self.run_id is not None else "workflow_runs"]
         except (ValueError, KeyError, TypeError):
-            self.status.setText("Invalid GitHub response")
+            self.status.setText(tr("Invalid GitHub response"))
             return
         self.tree.clear()
         if self.run_id is not None:
-            self.tree.setHeaderLabels(["Status", "Job / Step", "Number", "Completed"])
+            self.tree.setHeaderLabels([tr("Status"), tr("Job / Step"), tr("Number"), tr("Completed")])
             self.tree.setRootIsDecorated(True)
             for job in runs:
                 item = QTreeWidgetItem([job.get("conclusion") or job.get("status", ""), job.get("name", ""), "", job.get("completed_at") or ""])
@@ -148,7 +149,7 @@ class ActionsPanel(QWidget):
             self.status.setStyleSheet("")
             self.status.setText(f"Run {self.run_id} · {len(runs)} jobs · auto refresh 10 s")
             return
-        self.tree.setHeaderLabels(["Status", "Workflow", "Branch", "Updated"])
+        self.tree.setHeaderLabels([tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
         self.tree.setRootIsDecorated(False)
         for run in runs:
             state = run.get("conclusion") or run.get("status", "")
