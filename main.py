@@ -1,4 +1,5 @@
 from ui_icons import icon_button
+from settings_backup import export_settings, read_backup, apply_backup
 from i18n import tr, language
 import sys
 from terminal_tabs import TerminalTabs
@@ -8,7 +9,7 @@ from actions_panel import ActionsPanel
 from workspace_monitor import WorkspaceMonitor
 import os
 from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
-from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QFileDialog
 from PySide6.QtGui import QShortcut, QKeySequence, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
@@ -38,7 +39,7 @@ class Workspace(QMainWindow):
 
     def __init__(self, project_id=None):
         super().__init__()
-        self.setWindowTitle("GitHub Dev Workspace — 0.9.6.1")
+        self.setWindowTitle("GitHub Dev Workspace — 0.9.7")
         self.settings = QSettings("ImmortalSerg", "GitHubDevWorkspace")
         self.root_settings = self.settings
         try:
@@ -95,6 +96,12 @@ class Workspace(QMainWindow):
         lang.setCurrentIndex(1 if language() == 'ru' else 0)
         lang.currentIndexChanged.connect(self.change_language)
         bar.addWidget(lang)
+        backup = icon_button(tr("Backup settings"))
+        menu = QMenu(backup)
+        menu.addAction(tr("Export settings"), self.export_backup)
+        menu.addAction(tr("Import settings"), self.import_backup)
+        backup.setMenu(menu)
+        bar.addWidget(backup)
         self.layout_picker.currentIndexChanged.connect(self.change_layout)
         layout.addLayout(bar)
         layout.addWidget(self.horizontal)
@@ -122,6 +129,48 @@ class Workspace(QMainWindow):
             bar.addWidget(hide_button)
         QTimer.singleShot(0, self.ensure_visible)
         QApplication.instance().screenRemoved.connect(self.screen_removed)
+
+    def export_backup(self):
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export settings"), "workspace-backup.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            for window in list(self.windows):
+                window.save_project()
+                window.settings.setValue("geometry", window.saveGeometry())
+                for panel in window.sessions.values():
+                    panel.save()
+            self.save_windows()
+            self.root_settings.sync()
+            export_settings(self.root_settings, path)
+            QMessageBox.information(self, tr("Export settings"), tr("Backup saved"))
+        except Exception as error:
+            QMessageBox.warning(self, tr("Export settings"), str(error))
+
+    def import_backup(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Import settings"), "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            values = read_backup(path)
+        except Exception as error:
+            QMessageBox.warning(self, tr("Import settings"), str(error))
+            return
+        if any(w.transfer_pending for w in self.windows):
+            return
+        if QMessageBox.question(self, tr("Import settings"), tr("Replace settings and close all terminal sessions? Restart the application afterwards.")) != QMessageBox.StandardButton.Yes:
+            return
+        root = self.root_settings
+        for window in list(self.windows):
+            window.save_project()
+        self.save_windows()
+        try:
+            export_settings(root, path + ".before-import.json")
+        except Exception as error:
+            QMessageBox.warning(self, tr("Import settings"), str(error))
+            return
+        self.quit_all()
+        apply_backup(root, values)
 
     def change_language(self, index):
         self.root_settings.setValue("language", "ru" if index else "en")
@@ -160,7 +209,7 @@ class Workspace(QMainWindow):
 
     def action_title(self, state):
         symbol = "✓" if state == "success" else "✗" if state in ("failure", "timed_out", "action_required") else "…" if state in ("queued", "in_progress", "waiting", "pending") else ""
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6.1 " + symbol)
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.7 " + symbol)
 
     def change_layout(self, mode):
         self.horizontal.setOrientation(Qt.Orientation.Vertical if mode else Qt.Orientation.Horizontal)
@@ -171,7 +220,7 @@ class Workspace(QMainWindow):
         else:
             self.horizontal.setSizes([500, 400] if mode else [750, 750])
         self.vertical.setOrientation(Qt.Orientation.Vertical)
-        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.6.1")
+        self.setWindowTitle("GitHub Dev Workspace — " + self.projects[self.project_id] + " — 0.9.7")
 
     def refresh_projects(self):
         for window in self.windows:
