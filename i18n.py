@@ -90,8 +90,90 @@ RU = {
     "Insert": "Вставить"
 }
 
+FR = {
+  "Workspace": "Projet",
+  "Show Actions": "Afficher Actions",
+  "Show terminal": "Afficher le terminal",
+  "Change layout": "Changer la disposition",
+  "Language": "Langue",
+  "+ New": "Nouveau",
+  "Rename": "Renommer",
+  "Manage": "Gérer",
+  "New Window": "Nouvelle fenêtre",
+  "Quit All": "Tout quitter",
+  "Hide to tray": "Masquer la fenêtre",
+  "Check updates": "Rechercher les mises à jour",
+  "Backup settings": "Sauvegarder les paramètres",
+  "Export settings": "Exporter les paramètres",
+  "Import settings": "Importer les paramètres",
+  "Clear terminal": "Effacer le terminal",
+  "Continue chat": "Continuer la conversation",
+  "Chat font size": "Taille du texte",
+  "Confirm commands": "Confirmer les commandes",
+  "Back": "Retour",
+  "Reload": "Recharger",
+  "Refresh": "Actualiser",
+  "Terminal — Bash": "Terminal — Bash",
+  "New → ChatGPT": "Nouveau → Chat",
+  "Font…": "Police…",
+  "New terminal": "Nouveau terminal",
+  "Open folder": "Ouvrir un dossier",
+  "Success": "Succès",
+  "Errors": "Erreurs",
+  "Sound": "Son",
+  "Status": "État",
+  "Branch": "Branche",
+  "Updated": "Actualisé",
+  "All branches": "Toutes les branches",
+  "Cancel": "Annuler",
+  "Insert": "Insérer",
+  "Side by side": "Côte à côte",
+  "Vertical column": "Colonne verticale"
+}
+DE = {
+  "Workspace": "Projekt",
+  "Show Actions": "Actions anzeigen",
+  "Show terminal": "Terminal anzeigen",
+  "Change layout": "Layout ändern",
+  "Language": "Sprache",
+  "+ New": "Neu",
+  "Rename": "Umbenennen",
+  "Manage": "Verwalten",
+  "New Window": "Neues Fenster",
+  "Quit All": "Alles beenden",
+  "Hide to tray": "Fenster ausblenden",
+  "Check updates": "Updates suchen",
+  "Backup settings": "Einstellungen sichern",
+  "Export settings": "Einstellungen exportieren",
+  "Import settings": "Einstellungen importieren",
+  "Clear terminal": "Terminal leeren",
+  "Continue chat": "Chat fortsetzen",
+  "Chat font size": "Textgröße",
+  "Confirm commands": "Befehle bestätigen",
+  "Back": "Zurück",
+  "Reload": "Neu laden",
+  "Refresh": "Aktualisieren",
+  "Terminal — Bash": "Terminal — Bash",
+  "New → ChatGPT": "Neu → Chat",
+  "Font…": "Schrift…",
+  "New terminal": "Neues Terminal",
+  "Open folder": "Ordner öffnen",
+  "Success": "Erfolg",
+  "Errors": "Fehler",
+  "Sound": "Ton",
+  "Status": "Status",
+  "Branch": "Branch",
+  "Updated": "Aktualisiert",
+  "All branches": "Alle Branches",
+  "Cancel": "Abbrechen",
+  "Insert": "Einfügen",
+  "Side by side": "Nebeneinander",
+  "Vertical column": "Vertikale Spalte"
+}
+
 def language():
-    return QSettings("ImmortalSerg", "GitHubDevWorkspace").value("language", "ru" if QLocale.system().language() == QLocale.Language.Russian else "en")
+    default = {"ru": "ru", "fr": "fr", "de": "de"}.get(QLocale.system().name().split("_")[0], "en")
+    return QSettings("ImmortalSerg", "GitHubDevWorkspace").value("language", default)
 
 def tr(text):
-    return RU.get(text, text) if language() == "ru" else text
+    return {"ru": RU, "fr": FR, "de": DE}.get(language(), {}).get(text, text)
