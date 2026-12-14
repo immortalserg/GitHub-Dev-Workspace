@@ -108,14 +108,16 @@ class Workspace(QMainWindow):
             bar.addWidget(check)
             check.toggled.connect(self.update_panel_visibility)
         lang = QComboBox()
-        lang.addItems(['English', 'Русский'])
-        lang.setCurrentIndex(1 if language() == 'ru' else 0)
+        lang.addItems(['English', 'Русский', 'Français', 'Deutsch'])
+        lang.setCurrentIndex(['en', 'ru', 'fr', 'de'].index(language()) if language() in ['en', 'ru', 'fr', 'de'] else 0)
         lang.currentIndexChanged.connect(self.change_language)
         lang.hide()
         lang_button = icon_button(tr("Language"))
         lang_menu = QMenu(lang_button)
         lang_menu.addAction("English", lambda: lang.setCurrentIndex(0))
         lang_menu.addAction("Русский", lambda: lang.setCurrentIndex(1))
+        lang_menu.addAction("Français", lambda: lang.setCurrentIndex(2))
+        lang_menu.addAction("Deutsch", lambda: lang.setCurrentIndex(3))
         lang_button.setMenu(lang_menu)
         bar.addWidget(lang_button)
         backup = icon_button(tr("Backup settings"))
@@ -226,7 +228,7 @@ class Workspace(QMainWindow):
         apply_backup(root, values)
 
     def change_language(self, index):
-        self.root_settings.setValue("language", "ru" if index else "en")
+        self.root_settings.setValue("language", ["en", "ru", "fr", "de"][index])
         self.root_settings.sync()
         QMessageBox.information(self, "Language / Язык", "Restart the application to apply the language.\nПерезапустите приложение для применения языка.")
 
@@ -356,7 +358,7 @@ class Workspace(QMainWindow):
             new_key = uuid.uuid4().hex
             source = ProjectSettings(self.root_settings, key)
             target = ProjectSettings(self.root_settings, new_key)
-            fields = ["show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
+            fields = ["ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
             for field in fields:
                 value = source.value(field)
                 if value is not None:
@@ -378,7 +380,7 @@ class Workspace(QMainWindow):
                 self.root_settings.remove("workspace/" + key)
             else:
                 for field in self.root_settings.allKeys():
-                    if field in ("show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
+                    if field in ("ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
                         self.root_settings.remove(field)
         else:
             index = keys.index(key)
@@ -434,8 +436,10 @@ class Workspace(QMainWindow):
         self.restore_panel_visibility()
         if hasattr(self, "browser"):
             self.restore_chat_zoom()
-            url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
-            self.browser.setUrl(url if url.scheme() == "https" and url.host() == "chatgpt.com" else QUrl("https://chatgpt.com/"))
+            self.ai_picker.blockSignals(True)
+            self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
+            self.ai_picker.blockSignals(False)
+            self.browser.setUrl(self.provider_url())
         self.save_project()
 
     def chat_panel(self):
@@ -455,7 +459,12 @@ class Workspace(QMainWindow):
             Workspace.shared_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
         self.profile = Workspace.shared_profile
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
-        for title, action in (("ChatGPT", lambda: self.browser.setUrl(QUrl("https://chatgpt.com/"))),
+        self.ai_picker = QComboBox()
+        self.ai_picker.addItems(["ChatGPT", "Claude"])
+        self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
+        self.ai_picker.currentIndexChanged.connect(self.change_provider)
+        toolbar.addWidget(self.ai_picker)
+        for title, action in (("ChatGPT", lambda: self.browser.setUrl(self.provider_url(home=True))),
                               (tr("Back"), self.browser.back), (tr("Reload"), self.browser.reload)):
             button = icon_button(title)
             button.clicked.connect(action)
@@ -475,14 +484,27 @@ class Workspace(QMainWindow):
         self.chat_zoom.currentIndexChanged.connect(self.change_chat_zoom)
         toolbar.addWidget(self.chat_zoom)
         layout.addWidget(self.browser, 1)
-        url = QUrl(self.settings.value("chat_url", "https://chatgpt.com/"))
-        if url.scheme() != "https" or url.host() != "chatgpt.com":
-            url = QUrl("https://chatgpt.com/")
-        self.browser.setUrl(url)
+        self.browser.setUrl(self.provider_url())
         self.browser.urlChanged.connect(self.remember_chat)
         self.browser.loadFinished.connect(self.install_code_buttons)
         self.browser.page().titleChanged.connect(self.receive_code)
         return widget
+
+    def provider_url(self, home=False):
+        claude = self.settings.value("ai_provider", "chatgpt") == "claude"
+        host = "claude.ai" if claude else "chatgpt.com"
+        default = "https://" + host + "/"
+        url = QUrl(default if home else self.settings.value("claude_url" if claude else "chat_url", default))
+        return url if url.scheme() == "https" and url.host() == host else QUrl(default)
+
+    def change_provider(self, index):
+        if self.transfer_pending:
+            self.ai_picker.blockSignals(True)
+            self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
+            self.ai_picker.blockSignals(False)
+            return
+        self.settings.setValue("ai_provider", "claude" if index else "chatgpt")
+        self.browser.setUrl(self.provider_url())
 
     def restore_chat_zoom(self):
         percent = self.settings.value("chat_zoom", 100, type=int)
@@ -501,10 +523,10 @@ class Workspace(QMainWindow):
             self.settings.setValue("chat_zoom", percent)
 
     def install_code_buttons(self, ok):
-        if not ok or self.browser.url().host() != "chatgpt.com":
+        if not ok or self.browser.url().host() not in ("chatgpt.com", "claude.ai"):
             return
         self.browser.page().runJavaScript("""(() => {
-            if (location.origin !== 'https://chatgpt.com' || window.__workspaceButtons) return;
+            if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin) || window.__workspaceButtons) return;
             window.__workspaceButtons = true;
             const scan = () => {
                 for (const pre of document.querySelectorAll('pre')) {
@@ -556,7 +578,7 @@ class Workspace(QMainWindow):
         })()""")
 
     def receive_code(self, title):
-        if not title.startswith("WORKSPACE_CODE:") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
+        if not title.startswith("WORKSPACE_CODE:") or self.browser.url().host() not in ("chatgpt.com", "claude.ai") or self.browser.url().scheme() != "https":
             return
         try:
             code = json.loads(title[len("WORKSPACE_CODE:"):])["text"]
@@ -587,7 +609,7 @@ class Workspace(QMainWindow):
     def continue_chat(self):
         if self.transfer_pending or Workspace.clipboard_owner is not None:
             return
-        if self.browser.url().scheme() != "https" or self.browser.url().host() != "chatgpt.com":
+        if self.browser.url().scheme() != "https" or self.browser.url().host() not in ("chatgpt.com", "claude.ai"):
             return
         window = self
         original_url = self.browser.url()
@@ -605,8 +627,8 @@ class Workspace(QMainWindow):
                     QTest.keyClick(target, Qt.Key.Key_Return)
                     window.statusBar().showMessage(tr("Continue: Enter pressed"), 5000)
                 window.browser.page().runJavaScript("""(() => {
-                    if (location.origin !== 'https://chatgpt.com') return false;
-                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+                    if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin)) return false;
+                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true], [contenteditable=true].ProseMirror, [contenteditable=true][role=textbox]');
                     if (!el || !((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
                     if (document.querySelector('[data-testid="stop-button"]')) return false;
                     el.focus();
@@ -615,7 +637,7 @@ class Workspace(QMainWindow):
         self.insert_chat_text(ContinueTransfer(), "Дальше", 0)
 
     def insert_chat_text(self, source, text, end):
-        if not hasattr(self, "browser") or self.browser.url().host() != "chatgpt.com" or self.browser.url().scheme() != "https":
+        if not hasattr(self, "browser") or self.browser.url().host() not in ("chatgpt.com", "claude.ai") or self.browser.url().scheme() != "https":
             source.acknowledge(end, False)
             self.statusBar().showMessage("Open ChatGPT first", 5000)
             return
@@ -623,8 +645,8 @@ class Workspace(QMainWindow):
             source.acknowledge(end, False)
             return
         script = """(() => {
-            if (location.origin !== 'https://chatgpt.com') return null;
-            const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+            if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin)) return null;
+            const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true], [contenteditable=true].ProseMirror, [contenteditable=true][role=textbox]');
             if (!el) return null;
             el.focus();
             if (el.tagName === 'TEXTAREA') {
@@ -661,7 +683,7 @@ class Workspace(QMainWindow):
             from PySide6.QtCore import QTimer
             def verify():
                 check = """(() => {
-                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true]');
+                    const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true], [contenteditable=true].ProseMirror, [contenteditable=true][role=textbox]');
                     return el ? (el.innerText || el.value || '') : null;
                 })()"""
                 def checked(after):
@@ -674,6 +696,8 @@ class Workspace(QMainWindow):
     def remember_chat(self, url):
         if url.scheme() == "https" and url.host() == "chatgpt.com" and (url.path() == "/" or url.path().startswith("/c/")):
             self.settings.setValue("chat_url", url.toString())
+        elif url.scheme() == "https" and url.host() == "claude.ai" and (url.path() in ("/", "/new") or url.path().startswith("/chat/")):
+            self.settings.setValue("claude_url", url.toString())
 
     def panel(self, title, placeholder):
         widget = QWidget()
