@@ -539,7 +539,8 @@ class Workspace(QMainWindow):
                 const editor = document.querySelector('#prompt-textarea, .ProseMirror[contenteditable=true], textarea[data-testid="chat-input"]');
                 const composer = editor && (editor.closest('form') || editor.closest('[data-testid="composer"]') || editor.parentElement.parentElement);
                 let quick = document.querySelector('[data-workspace-quick-send]');
-                if (composer) {
+                const mic = composer && Array.from(composer.querySelectorAll('button')).find(b => /dictat|microphone|микрофон|диктов|mikrofon|microphone/i.test([b.getAttribute('aria-label'), b.getAttribute('title'), b.getAttribute('data-testid')].join(' ')) && b.getBoundingClientRect().width > 0);
+                if (mic) {
                     if (!quick) {
                         quick = document.createElement('button');
                         quick.type = 'button';
@@ -547,22 +548,17 @@ class Workspace(QMainWindow):
                         quick.title = 'Send quick message';
                         quick.setAttribute('aria-label', quick.title);
                         quick.textContent = '»';
-                        quick.style.cssText = 'position:fixed;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid currentColor;border-radius:50%;background:var(--main-surface-primary,#222);color:inherit;font-size:20px;cursor:pointer;z-index:100';
+                        quick.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:0 0 26px;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font-size:20px;cursor:pointer;margin:0 3px';
                         quick.addEventListener('click', event => {
                             if (!event.isTrusted) return;
                             event.preventDefault();
                             event.stopPropagation();
                             document.title = 'WORKSPACE_QUICK_SEND:' + Date.now();
                         });
-                        document.body.appendChild(quick);
                     }
-                    const rect = composer.getBoundingClientRect();
-                    const room = window.innerWidth - rect.right;
-                    quick.style.left = (room >= 32 ? rect.right + 4 : Math.max(4, window.innerWidth - 30)) + 'px';
-                    quick.style.top = (room >= 32 ? rect.bottom - 34 : Math.max(4, rect.top - 30)) + 'px';
-                    quick.style.visibility = rect.width && rect.height ? 'visible' : 'hidden';
+                    if (quick.nextElementSibling !== mic) mic.before(quick);
                 } else if (quick) {
-                    quick.style.visibility = 'hidden';
+                    quick.remove();
                 }
                 for (const pre of document.querySelectorAll('pre')) {
                     if (pre.dataset.workspaceButton) continue;
