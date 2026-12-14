@@ -3,10 +3,24 @@ from flow_layout import FlowLayout
 from i18n import tr, language
 import json
 from pathlib import Path
-from PySide6.QtCore import QProcess, QTimer, QUrl, Signal, QSettings
+from PySide6.QtCore import QProcess, QTimer, QUrl, Signal, QSettings, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QLineEdit, QComboBox, QPushButton, QTreeWidget, QTreeWidgetItem, QCheckBox, QApplication)
+    QLineEdit, QComboBox, QPushButton, QTreeWidget, QTreeWidgetItem, QCheckBox, QApplication, QHeaderView)
+
+class RepositoryCombo(QComboBox):
+    def showPopup(self):
+        view = self.view()
+        metrics = view.fontMetrics()
+        width = max([self.width()] + [metrics.horizontalAdvance(self.itemText(i)) + 48 for i in range(self.count())])
+        screen = self.screen()
+        if screen:
+            width = min(width, screen.availableGeometry().width() - 24)
+        view.setMinimumWidth(width)
+        view.setTextElideMode(Qt.TextElideMode.ElideNone)
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        super().showPopup()
+
 
 class ActionsPanel(QWidget):
     latest_changed = Signal(str)
@@ -19,11 +33,15 @@ class ActionsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("GitHub Actions"))
         bar = FlowLayout()
-        self.repo = QComboBox()
+        self.repo = RepositoryCombo()
         self.repo.setEditable(True)
         self.repo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.repo.setEditText(settings.value("actions_repo", "immortalserg/GitHub-Dev-Workspace"))
         self.repo.setMinimumWidth(100)
+        self.repo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.repo.setMinimumContentsLength(12)
+        self.repo.setToolTip(self.repo.currentText())
+        self.repo.currentTextChanged.connect(self.repo.setToolTip)
         reload_repos = icon_button("↻")
         reload_repos.setToolTip(tr("Reload repositories"))
         self.branch = QLineEdit(settings.value("actions_branch", ""))
@@ -52,8 +70,9 @@ class ActionsPanel(QWidget):
         self.status = QLabel(tr("Waiting for GitHub"))
         layout.addWidget(self.status)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
+        self.tree.setHeaderLabels(["CI №", tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
         self.tree.setRootIsDecorated(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.tree)
         self.tree.itemDoubleClicked.connect(self.open_run)
         self.process = QProcess(self)
@@ -139,6 +158,7 @@ class ActionsPanel(QWidget):
             return
         self.tree.clear()
         if self.run_id is not None:
+            self.tree.setColumnCount(4)
             self.tree.setHeaderLabels([tr("Status"), tr("Job / Step"), tr("Number"), tr("Completed")])
             self.tree.setRootIsDecorated(True)
             for job in runs:
@@ -151,21 +171,24 @@ class ActionsPanel(QWidget):
             self.status.setStyleSheet("")
             self.status.setText(f"Run {self.run_id} · {len(runs)} jobs · auto refresh 10 s")
             return
-        self.tree.setHeaderLabels([tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
+        self.tree.setColumnCount(5)
+        self.tree.setHeaderLabels(["CI №", tr("Status"), tr("Workflow"), tr("Branch"), tr("Updated")])
         self.tree.setRootIsDecorated(False)
         for run in runs:
             state = run.get("conclusion") or run.get("status", "")
-            item = QTreeWidgetItem([state, run.get("name") or "", run.get("head_branch") or "", run.get("updated_at") or ""])
+            item = QTreeWidgetItem(["#" + str(run["run_number"]) if run.get("run_number") is not None else "", state, run.get("name") or "", run.get("head_branch") or "", run.get("updated_at") or ""])
             item.setData(0, 256, str(run.get("id", "")))
             from PySide6.QtGui import QColor
             color = "#86efac" if state == "success" else "#fca5a5" if state in ("failure", "timed_out") else "#facc15" if state in ("queued", "in_progress", "waiting") else "#cbd5e1"
-            item.setForeground(0, QColor(color))
+            item.setForeground(1, QColor(color))
+            for column in range(5):
+                item.setToolTip(column, item.text(column))
             self.tree.addTopLevelItem(item)
         latest = runs[0] if runs else {}
         state = latest.get("conclusion") or latest.get("status", "")
         completed = latest.get("status") == "completed"
         summary = ("Completed: " if completed else "Not completed: ") + state if latest else "No runs"
-        self.status.setText(f"Latest: {summary} · {len(runs)} runs · auto refresh 10 s")
+        self.status.setText(f"Latest #{latest.get('run_number', '')}: {summary} · {len(runs)} runs · auto refresh 10 s")
         self.status.setStyleSheet("color: " + ("#86efac" if state == "success" else "#fca5a5" if state in ("failure", "timed_out") else "#facc15" if latest and not completed else "#cbd5e1"))
 
     def open_run(self, item, _column):
