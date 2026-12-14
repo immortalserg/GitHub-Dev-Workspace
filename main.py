@@ -767,6 +767,13 @@ class Workspace(QMainWindow):
         super().closeEvent(event)
 
 def main():
+    if sys.platform == "darwin":
+        # Finder does not inherit the interactive shell's Homebrew PATH.
+        paths = os.environ.get("PATH", "").split(os.pathsep)
+        for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"):
+            if directory not in paths:
+                paths.append(directory)
+        os.environ["PATH"] = os.pathsep.join(paths)
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons', 'app.svg')))
     lock = QLockFile(QDir.tempPath() + "/github-dev-workspace-" + str(os.getuid()) + ".lock")
