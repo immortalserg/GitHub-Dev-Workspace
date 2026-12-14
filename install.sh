@@ -19,6 +19,10 @@ if [[ "$system_packages" == yes ]] && command -v apt-get >/dev/null; then
   sudo apt-get update
   sudo apt-get install -y python3 python3-venv git gh libnotify-bin libegl1 libgl1 libxcb-cursor0 libxkbcommon-x11-0
 fi
+if [[ "$(uname -s)" == Darwin && "$system_packages" == yes ]]; then
+    if ! command -v brew >/dev/null; then echo "Install Homebrew first: https://brew.sh"; exit 1; fi
+    brew install bash gh
+fi
 if [[ ! -x "$root/.venv/bin/python" ]]; then
     python3 -m venv "$root/.venv"
 fi
