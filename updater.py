@@ -1,4 +1,7 @@
 from pathlib import Path
+import sys
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QProcess, QObject, QProcessEnvironment
 from PySide6.QtWidgets import QMessageBox
 from i18n import tr
@@ -24,6 +27,10 @@ class Updater(QObject):
         self.process.start("git", args)
 
     def check(self):
+        if getattr(sys, "frozen", False):
+            if QMessageBox.question(self.window, tr("Check updates"), tr("Open releases to download an updated application?")) == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl("https://github.com/immortalserg/GitHub-Dev-Workspace/releases"))
+            return
         if not self.busy:
             self.run("status", ["status", "--porcelain", "--untracked-files=normal"])
 
