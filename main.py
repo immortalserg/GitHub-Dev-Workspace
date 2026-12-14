@@ -536,8 +536,10 @@ class Workspace(QMainWindow):
             if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin) || window.__workspaceButtons) return;
             window.__workspaceButtons = true;
             const scan = () => {
-                const send = document.querySelector('button[data-testid="send-button"], button#composer-submit-button, button[aria-label="Send message"]');
-                if (send && send.parentElement && !send.parentElement.querySelector('[data-workspace-quick-send]')) {
+                const editor = document.querySelector('#prompt-textarea, .ProseMirror[contenteditable=true], textarea[data-testid="chat-input"]');
+                const composer = editor && (editor.closest('form') || editor.closest('[data-testid="composer"]') || editor.parentElement.parentElement);
+                const send = composer && composer.querySelector('button[data-testid="send-button"], button#composer-submit-button, button[aria-label="Send message"]');
+                if (composer && !composer.querySelector('[data-workspace-quick-send]')) {
                     const quick = document.createElement('button');
                     quick.type = 'button';
                     quick.dataset.workspaceQuickSend = '1';
@@ -551,7 +553,16 @@ class Workspace(QMainWindow):
                         event.stopPropagation();
                         document.title = 'WORKSPACE_QUICK_SEND:' + Date.now();
                     });
-                    send.before(quick);
+                    if (send) {
+                        send.before(quick);
+                    } else {
+                        composer.style.position = "relative";
+                        quick.style.position = "absolute";
+                        quick.style.right = "48px";
+                        quick.style.bottom = "8px";
+                        quick.style.zIndex = "50";
+                        composer.appendChild(quick);
+                    }
                 }
                 for (const pre of document.querySelectorAll('pre')) {
                     if (pre.dataset.workspaceButton) continue;
@@ -598,6 +609,7 @@ class Workspace(QMainWindow):
                 }
             };
             new MutationObserver(scan).observe(document.body, {childList:true, subtree:true});
+            setInterval(scan, 1500);
             scan();
         })()""")
 
