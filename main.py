@@ -482,11 +482,6 @@ class Workspace(QMainWindow):
         self.quick_text.setMinimumWidth(60)
         self.quick_text.textChanged.connect(lambda value: self.settings.setValue("quick_text", value))
         self.quick_text.returnPressed.connect(self.continue_chat)
-        next_button = icon_button(tr("Continue chat"))
-        send_action = self.quick_text.addAction(next_button.icon(), QLineEdit.ActionPosition.TrailingPosition)
-        send_action.setToolTip(tr("Continue chat"))
-        send_action.triggered.connect(self.continue_chat)
-        next_button.deleteLater()
         toolbar.addWidget(self.quick_text)
         self.chat_zoom = QComboBox()
         self.chat_zoom.setToolTip(tr("Chat font size"))
@@ -541,6 +536,23 @@ class Workspace(QMainWindow):
             if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin) || window.__workspaceButtons) return;
             window.__workspaceButtons = true;
             const scan = () => {
+                const send = document.querySelector('button[data-testid="send-button"], button#composer-submit-button, button[aria-label="Send message"]');
+                if (send && send.parentElement && !send.parentElement.querySelector('[data-workspace-quick-send]')) {
+                    const quick = document.createElement('button');
+                    quick.type = 'button';
+                    quick.dataset.workspaceQuickSend = '1';
+                    quick.title = 'Send quick message';
+                    quick.setAttribute('aria-label', quick.title);
+                    quick.textContent = '»';
+                    quick.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex-shrink:0;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font-size:22px;cursor:pointer';
+                    quick.addEventListener('click', event => {
+                        if (!event.isTrusted) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        document.title = 'WORKSPACE_QUICK_SEND:' + Date.now();
+                    });
+                    send.before(quick);
+                }
                 for (const pre of document.querySelectorAll('pre')) {
                     if (pre.dataset.workspaceButton) continue;
                     const code = pre.querySelector('code');
@@ -590,6 +602,10 @@ class Workspace(QMainWindow):
         })()""")
 
     def receive_code(self, title):
+        if title.startswith("WORKSPACE_QUICK_SEND:"):
+            if self.browser.url().scheme() == "https" and self.browser.url().host() in ("chatgpt.com", "claude.ai"):
+                self.continue_chat()
+            return
         if not title.startswith("WORKSPACE_CODE:") or self.browser.url().host() not in ("chatgpt.com", "claude.ai") or self.browser.url().scheme() != "https":
             return
         try:
