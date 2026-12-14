@@ -1,6 +1,8 @@
 from ui_icons import icon_button
 from i18n import tr, language
 import os
+import sys
+import subprocess
 import pty
 import fcntl
 import termios
@@ -246,8 +248,11 @@ class TerminalPanel(QWidget):
 
     def working_directory(self):
         try:
+            if sys.platform == 'darwin' and self.pid:
+                result = subprocess.run(['/usr/sbin/lsof', '-a', '-p', str(self.pid), '-d', 'cwd', '-Fn'], capture_output=True, text=True, timeout=2)
+                return next((line[1:] for line in result.stdout.splitlines() if line.startswith('n/')), self.initial_cwd)
             return os.readlink(f'/proc/{self.pid}/cwd') if self.pid else self.initial_cwd
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             return self.initial_cwd
 
     def stage_code(self, code):
