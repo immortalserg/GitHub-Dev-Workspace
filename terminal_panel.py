@@ -139,7 +139,8 @@ class TerminalPanel(QWidget):
         if self.pid == 0:
             os.chdir(self.initial_cwd if os.path.isdir(self.initial_cwd) else os.path.expanduser("~"))
             os.environ["TERM"] = "xterm-256color"
-            os.execvp("bash", ["bash", "-i"])
+            bash = next((p for p in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash") if sys.platform == "darwin" and os.access(p, os.X_OK)), "bash")
+            os.execvp(bash, [bash, "-i"])
         os.set_blocking(self.fd, False)
         self.notifier = QSocketNotifier(self.fd, QSocketNotifier.Type.Read, self)
         self.notifier.activated.connect(self.read)
