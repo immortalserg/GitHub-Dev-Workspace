@@ -1,0 +1,43 @@
+name: macOS packages
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build application
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir \
+            --name "GitHub Dev Workspace" \
+            --osx-bundle-identifier com.immortalserg.githubdevworkspace \
+            --target-architecture "${{ matrix.arch }}" \
+            --add-data "icons:icons" main.py
+          test -d "dist/GitHub Dev Workspace.app"
+          file "dist/GitHub Dev Workspace.app/Contents/MacOS/GitHub Dev Workspace"
+      - name: Create disk image
+        run: |
+          mkdir -p dmg-root
+          ditto "dist/GitHub Dev Workspace.app" "dmg-root/GitHub Dev Workspace.app"
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "GitHub Dev Workspace" -srcfolder dmg-root -format UDZO "GitHub-Dev-Workspace-${{ matrix.arch }}.dmg"
+          hdiutil verify "GitHub-Dev-Workspace-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-${{ matrix.arch }}
+          path: '*.dmg'
+          if-no-files-found: error
