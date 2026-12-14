@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QTimer, QSettings, Signal
 from PySide6.QtWidgets import QApplication
@@ -77,7 +78,10 @@ class WorkspaceMonitor(QObject):
             title = "GitHub Actions — " + ("SUCCESS" if success else "FAILED")
             icon = Path(__file__).resolve().parent / "icons" / ("success.svg" if success else "failure.svg")
             message = key[0] + " — " + str(run.get("name") or "Workflow") + " [" + str(run.get("head_branch") or "") + "]"
-            QProcess.startDetached("notify-send", ["-a", "GitHub Dev Workspace", "-i", str(icon), "-u", "normal" if success else "critical", title, message])
+            if sys.platform == "darwin":
+                QProcess.startDetached("/usr/bin/osascript", ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, message])
+            else:
+                QProcess.startDetached("notify-send", ["-a", "GitHub Dev Workspace", "-i", str(icon), "-u", "normal" if success else "critical", title, message])
             if self.preferences.value("notify_sound", False, type=bool):
                 QApplication.beep()
         self.seen[key] = current
