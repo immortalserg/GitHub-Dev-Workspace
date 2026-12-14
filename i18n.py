@@ -1,6 +1,7 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Quick message": "Быстрое сообщение",
     "Change layout": "Изменить расположение панелей",
     "Language": "Язык",
     'Show Actions': 'Показывать Actions',
@@ -91,6 +92,7 @@ RU = {
 }
 
 FR = {
+    "Quick message": "Message rapide",
   "Workspace": "Projet",
   "Show Actions": "Afficher Actions",
   "Show terminal": "Afficher le terminal",
@@ -131,6 +133,7 @@ FR = {
   "Vertical column": "Colonne verticale"
 }
 DE = {
+    "Quick message": "Schnellnachricht",
   "Workspace": "Projekt",
   "Show Actions": "Actions anzeigen",
   "Show terminal": "Terminal anzeigen",
