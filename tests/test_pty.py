@@ -15,6 +15,8 @@ class BashIntegrationTests(unittest.TestCase):
             if pid == 0:
                 os.environ["TERM"] = "xterm-256color"
                 os.environ["INPUTRC"] = "/dev/null"
+                os.environ["LC_ALL"] = "C"
+                os.environ.pop("PROMPT_COMMAND", None)
                 os.environ["PS1"] = "TEST> "
                 os.execlp("bash", "bash", "--noprofile", "--norc", "-i")
             def read_until(token, timeout=5):
@@ -32,13 +34,13 @@ class BashIntegrationTests(unittest.TestCase):
                 read_until(b"\x1b[?2004h")
                 command = ("echo first\n touch '" + str(marker) + "'").encode()
                 os.write(fd, b"\x1b[200~" + command + b"\x1b[201~")
+                # Wait until readline has echoed the pasted command before Enter.
+                read_until(b"executed")
                 time.sleep(0.3)
                 self.assertFalse(marker.exists())
                 os.write(fd, b"\r")
-                deadline = time.monotonic() + 5
-                while not marker.exists() and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                self.assertTrue(marker.exists())
+                output = read_until(b"TEST> ", timeout=10)
+                self.assertTrue(marker.exists(), repr(output))
             finally:
                 try:
                     os.kill(pid, signal.SIGKILL)
