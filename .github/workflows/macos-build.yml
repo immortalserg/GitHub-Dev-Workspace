@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    paths:
+      - '.github/workflows/macos-build.yml'
 jobs:
   package:
     strategy:
