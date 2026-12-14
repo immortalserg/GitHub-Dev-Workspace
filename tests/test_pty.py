@@ -39,7 +39,11 @@ class BashIntegrationTests(unittest.TestCase):
                 time.sleep(0.3)
                 self.assertFalse(marker.exists())
                 os.write(fd, b"\r")
-                output = read_until(b"TEST> ", timeout=10)
+                output = b""
+                deadline = time.monotonic() + 10
+                while not marker.exists() and time.monotonic() < deadline:
+                    if select.select([fd], [], [], 0.1)[0]:
+                        output += os.read(fd, 65536)
                 self.assertTrue(marker.exists(), repr(output))
             finally:
                 try:
