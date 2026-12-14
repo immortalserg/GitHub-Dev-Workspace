@@ -538,31 +538,31 @@ class Workspace(QMainWindow):
             const scan = () => {
                 const editor = document.querySelector('#prompt-textarea, .ProseMirror[contenteditable=true], textarea[data-testid="chat-input"]');
                 const composer = editor && (editor.closest('form') || editor.closest('[data-testid="composer"]') || editor.parentElement.parentElement);
-                const send = composer && composer.querySelector('button[data-testid="send-button"], button#composer-submit-button, button[aria-label="Send message"]');
-                if (composer && !composer.querySelector('[data-workspace-quick-send]')) {
-                    const quick = document.createElement('button');
-                    quick.type = 'button';
-                    quick.dataset.workspaceQuickSend = '1';
-                    quick.title = 'Send quick message';
-                    quick.setAttribute('aria-label', quick.title);
-                    quick.textContent = '»';
-                    quick.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex-shrink:0;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font-size:22px;cursor:pointer';
-                    quick.addEventListener('click', event => {
-                        if (!event.isTrusted) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        document.title = 'WORKSPACE_QUICK_SEND:' + Date.now();
-                    });
-                    if (send) {
-                        send.before(quick);
-                    } else {
-                        composer.style.position = "relative";
-                        quick.style.position = "absolute";
-                        quick.style.right = "48px";
-                        quick.style.bottom = "8px";
-                        quick.style.zIndex = "50";
-                        composer.appendChild(quick);
+                let quick = document.querySelector('[data-workspace-quick-send]');
+                if (composer) {
+                    if (!quick) {
+                        quick = document.createElement('button');
+                        quick.type = 'button';
+                        quick.dataset.workspaceQuickSend = '1';
+                        quick.title = 'Send quick message';
+                        quick.setAttribute('aria-label', quick.title);
+                        quick.textContent = '»';
+                        quick.style.cssText = 'position:fixed;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid currentColor;border-radius:50%;background:var(--main-surface-primary,#222);color:inherit;font-size:20px;cursor:pointer;z-index:100';
+                        quick.addEventListener('click', event => {
+                            if (!event.isTrusted) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            document.title = 'WORKSPACE_QUICK_SEND:' + Date.now();
+                        });
+                        document.body.appendChild(quick);
                     }
+                    const rect = composer.getBoundingClientRect();
+                    const room = window.innerWidth - rect.right;
+                    quick.style.left = (room >= 32 ? rect.right + 4 : Math.max(4, window.innerWidth - 30)) + 'px';
+                    quick.style.top = (room >= 32 ? rect.bottom - 34 : Math.max(4, rect.top - 30)) + 'px';
+                    quick.style.visibility = rect.width && rect.height ? 'visible' : 'hidden';
+                } else if (quick) {
+                    quick.style.visibility = 'hidden';
                 }
                 for (const pre of document.querySelectorAll('pre')) {
                     if (pre.dataset.workspaceButton) continue;
@@ -609,7 +609,9 @@ class Workspace(QMainWindow):
                 }
             };
             new MutationObserver(scan).observe(document.body, {childList:true, subtree:true});
-            setInterval(scan, 1500);
+            setInterval(scan, 500);
+            window.addEventListener("resize", scan);
+            window.addEventListener("scroll", scan, true);
             scan();
         })()""")
 
