@@ -25,6 +25,10 @@ fi
 pip_args=(install)
 if [[ "$upgrade" == yes ]]; then pip_args+=(--upgrade); fi
 "$root/.venv/bin/python" -m pip "${pip_args[@]}" -r "$root/requirements.txt"
+if [[ "$(uname -s)" == Darwin ]]; then
+    echo "Launch with: $root/.venv/bin/python $root/main.py"
+    exit 0
+fi
 export WORKSPACE_ROOT="$root" WORKSPACE_AUTOSTART="$autostart"
 python3 - <<'PY'
 import os
