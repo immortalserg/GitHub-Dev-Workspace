@@ -18,7 +18,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
-    QVBoxLayout, QLabel, QPlainTextEdit, QComboBox)
+    QVBoxLayout, QLabel, QPlainTextEdit, QComboBox, QLineEdit)
 
 class ProjectSettings:
     GLOBAL = {"confirm_commands"}
@@ -358,7 +358,7 @@ class Workspace(QMainWindow):
             new_key = uuid.uuid4().hex
             source = ProjectSettings(self.root_settings, key)
             target = ProjectSettings(self.root_settings, new_key)
-            fields = ["ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
+            fields = ["quick_text", "ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical"]
             for field in fields:
                 value = source.value(field)
                 if value is not None:
@@ -380,7 +380,7 @@ class Workspace(QMainWindow):
                 self.root_settings.remove("workspace/" + key)
             else:
                 for field in self.root_settings.allKeys():
-                    if field in ("ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
+                    if field in ("quick_text", "ai_provider", "claude_url", "show_actions", "show_terminal", "chat_url", "actions_repo", "actions_branch", "layout_mode", "layout_sizes_0", "layout_sizes_1", "horizontal", "vertical", "geometry") or field.startswith("terminal"):
                         self.root_settings.remove(field)
         else:
             index = keys.index(key)
@@ -436,6 +436,7 @@ class Workspace(QMainWindow):
         self.restore_panel_visibility()
         if hasattr(self, "browser"):
             self.restore_chat_zoom()
+            self.quick_text.setText(self.settings.value("quick_text", "Дальше"))
             self.ai_picker.blockSignals(True)
             self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
             self.ai_picker.blockSignals(False)
@@ -469,10 +470,19 @@ class Workspace(QMainWindow):
             button = icon_button(title)
             button.clicked.connect(action)
             toolbar.addWidget(button)
-        confirm = QCheckBox(tr("Confirm commands"))
+        confirm = icon_button(tr("Confirm commands"))
+        confirm.setCheckable(True)
+        confirm.setStyleSheet("QPushButton:checked { background: #35566d; border: 1px solid #78a8c8; }")
         confirm.setChecked(self.settings.value("confirm_commands", True, type=bool))
         confirm.toggled.connect(lambda checked: self.settings.setValue("confirm_commands", checked))
         toolbar.addWidget(confirm)
+        self.quick_text = QLineEdit(self.settings.value("quick_text", "Дальше"))
+        self.quick_text.setPlaceholderText(tr("Quick message"))
+        self.quick_text.setMaximumWidth(180)
+        self.quick_text.setMinimumWidth(60)
+        self.quick_text.textChanged.connect(lambda value: self.settings.setValue("quick_text", value))
+        self.quick_text.returnPressed.connect(self.continue_chat)
+        toolbar.addWidget(self.quick_text)
         next_button = icon_button(tr("Continue chat"))
         next_button.clicked.connect(self.continue_chat)
         toolbar.addWidget(next_button)
@@ -611,6 +621,9 @@ class Workspace(QMainWindow):
             return
         if self.browser.url().scheme() != "https" or self.browser.url().host() not in ("chatgpt.com", "claude.ai"):
             return
+        message = self.quick_text.text().strip()
+        if not message:
+            return
         window = self
         original_url = self.browser.url()
         class ContinueTransfer:
@@ -629,12 +642,12 @@ class Workspace(QMainWindow):
                 window.browser.page().runJavaScript("""(() => {
                     if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin)) return false;
                     const el = document.querySelector('#prompt-textarea[contenteditable=true], [contenteditable=true][data-placeholder], textarea#prompt-textarea, form [contenteditable=true], [contenteditable=true].ProseMirror, [contenteditable=true][role=textbox]');
-                    if (!el || !((el.innerText || el.value || '').trim().endsWith('Дальше'))) return false;
+                    if (!el || !((el.innerText || el.value || '').trim().endsWith(%s))) return false;
                     if (document.querySelector('[data-testid="stop-button"]')) return false;
                     el.focus();
                     return document.activeElement === el;
-                })()""", focused)
-        self.insert_chat_text(ContinueTransfer(), "Дальше", 0)
+                })()""" % json.dumps(message, ensure_ascii=True), focused)
+        self.insert_chat_text(ContinueTransfer(), message, 0)
 
     def insert_chat_text(self, source, text, end):
         if not hasattr(self, "browser") or self.browser.url().host() not in ("chatgpt.com", "claude.ai") or self.browser.url().scheme() != "https":
