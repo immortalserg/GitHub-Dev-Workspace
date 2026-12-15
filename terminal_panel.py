@@ -256,20 +256,43 @@ class TerminalPanel(QWidget):
         except (OSError, subprocess.TimeoutExpired):
             return self.initial_cwd
 
+    def foreground_is_ssh(self, group):
+        try:
+            result = subprocess.run(["ps", "-p", str(group), "-o", "comm="],
+                                    capture_output=True, text=True, timeout=1)
+            return result.returncode == 0 and os.path.basename(result.stdout.strip()) == "ssh"
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
     def stage_code(self, code):
         if self.fd is None:
             return
+        code = code.replace('\r\n', '\n').replace('\r', '\n').rstrip('\n')
+        if not code or any((ord(ch) < 32 and ch not in '\n\t') or ord(ch) == 127 for ch in code):
+            return
         try:
-            foreground_shell = os.tcgetpgrp(self.fd) == self.pid
+            group = os.tcgetpgrp(self.fd)
         except OSError:
-            foreground_shell = False
-        if not foreground_shell or not self.bracketed_paste:
+            group = -1
+        if group == self.pid and self.bracketed_paste:
+            payload = b'\x1b[200~' + code.encode('utf-8') + b'\x1b[201~'
+        elif group > 0 and self.foreground_is_ssh(group):
+            if '\n' in code or '\t' in code:
+                QMessageBox.warning(self, tr("Terminal"), tr("SSH: insert one command line at a time."))
+                return
+            if QMessageBox.question(self, tr("Terminal"),
+                    tr("SSH: confirm the remote shell is at a command prompt. Insert without Enter?")) != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                if self.fd is None or os.tcgetpgrp(self.fd) != group or not self.foreground_is_ssh(group):
+                    return
+            except OSError:
+                return
+            payload = code.encode('utf-8')
+        else:
             QMessageBox.warning(self, tr("Terminal"), tr("Wait for the Bash prompt before inserting commands."))
             return
-        code = code.replace('\r\n', '\n').replace('\r', '\n')
-        if any((ord(ch) < 32 and ch not in '\n\t') or ord(ch) == 127 for ch in code):
-            return
-        self.write(b'\x1b[200~' + code.rstrip('\n').encode('utf-8') + b'\x1b[201~')
+        self.write(payload)
         self.view.setFocus()
 
     def trim_output(self):
