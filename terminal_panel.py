@@ -280,9 +280,8 @@ class TerminalPanel(QWidget):
             if '\n' in code or '\t' in code:
                 QMessageBox.warning(self, tr("Terminal"), tr("SSH: insert one command line at a time."))
                 return
-            if QMessageBox.question(self, tr("Terminal"),
-                    tr("SSH: confirm the remote shell is at a command prompt. Insert without Enter?")) != QMessageBox.StandardButton.Yes:
-                return
+            # The workspace already handles optional command confirmation.
+            # SSH fallback sends printable single-line text without Enter.
             try:
                 if self.fd is None or os.tcgetpgrp(self.fd) != group or not self.foreground_is_ssh(group):
                     return
