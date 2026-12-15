@@ -277,8 +277,8 @@ class TerminalPanel(QWidget):
         if group == self.pid and self.bracketed_paste:
             payload = b'\x1b[200~' + code.encode('utf-8') + b'\x1b[201~'
         elif group > 0 and self.foreground_is_ssh(group):
-            if '\n' in code or '\t' in code:
-                QMessageBox.warning(self, tr("Terminal"), tr("SSH: insert one command line at a time."))
+            if ('\n' in code or '\t' in code) and not self.bracketed_paste:
+                QMessageBox.warning(self, tr("Terminal"), tr("SSH: remote shell must enable bracketed paste for multiline commands."))
                 return
             # The workspace already handles optional command confirmation.
             # SSH fallback sends printable single-line text without Enter.
@@ -287,7 +287,7 @@ class TerminalPanel(QWidget):
                     return
             except OSError:
                 return
-            payload = code.encode('utf-8')
+            payload = (b'\x1b[200~' + code.encode('utf-8') + b'\x1b[201~') if self.bracketed_paste else code.encode('utf-8')
         else:
             QMessageBox.warning(self, tr("Terminal"), tr("Wait for the Bash prompt before inserting commands."))
             return
