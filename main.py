@@ -14,7 +14,7 @@ from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
 from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QFileDialog
 from PySide6.QtGui import QShortcut, QKeySequence, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage
+from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineSettings, QWebEnginePermission
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
@@ -458,8 +458,11 @@ class Workspace(QMainWindow):
             Workspace.shared_profile.setPersistentStoragePath(os.path.join(root, "browser"))
             Workspace.shared_profile.setCachePath(os.path.join(root, "cache"))
             Workspace.shared_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+            Workspace.shared_profile.downloadRequested.connect(Workspace.download_file)
         self.profile = Workspace.shared_profile
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
+        self.browser.page().settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
+        self.browser.page().permissionRequested.connect(self.browser_permission)
         self.ai_picker = QComboBox()
         self.ai_picker.addItems(["ChatGPT", "Claude"])
         self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
@@ -733,6 +736,30 @@ class Workspace(QMainWindow):
                 self.browser.page().runJavaScript(check, checked)
             QTimer.singleShot(500, verify)
         self.browser.page().runJavaScript(script, focused)
+
+    @staticmethod
+    def download_file(download):
+        window = QApplication.activeWindow()
+        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        suggested = os.path.basename(download.suggestedFileName()) or "download"
+        path, _ = QFileDialog.getSaveFileName(window, tr("Save download"), os.path.join(folder, suggested))
+        if not path:
+            download.cancel()
+            return
+        download.setDownloadDirectory(os.path.dirname(path))
+        download.setDownloadFileName(os.path.basename(path))
+        download.accept()
+
+    def browser_permission(self, permission):
+        origin = permission.securityOrigin()
+        if (origin.scheme() == "https" and origin.host() in ("claude.ai", "chatgpt.com")
+                and permission.permissionType() == QWebEnginePermission.PermissionType.ClipboardReadWrite):
+            if QMessageBox.question(self, tr("Clipboard"), tr("Allow this chat to access the clipboard?")) == QMessageBox.StandardButton.Yes:
+                permission.grant()
+            else:
+                permission.deny()
+        else:
+            permission.deny()
 
     def remember_chat(self, url):
         if url.scheme() == "https" and url.host() == "chatgpt.com" and (url.path() == "/" or url.path().startswith("/c/")):
