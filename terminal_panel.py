@@ -139,6 +139,12 @@ class TerminalPanel(QWidget):
         if self.pid == 0:
             os.chdir(self.initial_cwd if os.path.isdir(self.initial_cwd) else os.path.expanduser("~"))
             os.environ["TERM"] = "xterm-256color"
+            # OpenSSH protocol keepalives for this workspace only. No shell
+            # input is sent to the remote PTY; ~/.ssh/config is not modified.
+            # An existing user function is preserved. "command ssh" bypasses
+            # these defaults when a connection needs custom options.
+            os.environ.setdefault("BASH_FUNC_ssh%%",
+                '() { command ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$@"; }')
             bash = next((p for p in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash") if sys.platform == "darwin" and os.access(p, os.X_OK)), "bash")
             os.execvp(bash, [bash, "-i"])
         os.set_blocking(self.fd, False)
