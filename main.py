@@ -752,12 +752,19 @@ class Workspace(QMainWindow):
 
     def browser_permission(self, permission):
         origin = permission.securityOrigin()
-        if (origin.scheme() == "https" and origin.host() in ("claude.ai", "chatgpt.com")
-                and permission.permissionType() == QWebEnginePermission.PermissionType.ClipboardReadWrite):
-            if QMessageBox.question(self, tr("Clipboard"), tr("Allow this chat to access the clipboard?")) == QMessageBox.StandardButton.Yes:
-                permission.grant()
-            else:
-                permission.deny()
+        if origin.scheme() != "https" or origin.host() not in ("claude.ai", "chatgpt.com"):
+            permission.deny()
+            return
+        kind = permission.permissionType()
+        if kind == QWebEnginePermission.PermissionType.ClipboardReadWrite:
+            title, message = tr("Clipboard"), tr("Allow this chat to access the clipboard?")
+        elif kind == QWebEnginePermission.PermissionType.MediaAudioCapture:
+            title, message = tr("Microphone"), tr("Allow this chat to use the microphone?")
+        else:
+            permission.deny()
+            return
+        if QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes:
+            permission.grant()
         else:
             permission.deny()
 
