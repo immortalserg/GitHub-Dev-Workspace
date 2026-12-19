@@ -1,6 +1,14 @@
 from PySide6.QtCore import QSettings, QLocale
 
 RU = {
+    "Microphone source": "Источник микрофона",
+    "System default": "Системный по умолчанию",
+    "Choose microphone…": "Выбрать микрофон…",
+    "Detecting microphones…": "Поиск микрофонов…",
+    "Microphone detection timed out.": "Истекло время поиска микрофонов.",
+    "No additional microphones detected.": "Дополнительные микрофоны не обнаружены.",
+    "Microphone": "Микрофон",
+    "Allow this chat to use the microphone?": "Разрешить этому чату использовать микрофон?",
     "Quick message": "Быстрое сообщение",
     "Change layout": "Изменить расположение панелей",
     "Language": "Язык",
@@ -92,6 +100,14 @@ RU = {
 }
 
 FR = {
+    "Microphone source": "Source du microphone",
+    "System default": "Par défaut du système",
+    "Choose microphone…": "Choisir le microphone…",
+    "Detecting microphones…": "Recherche des microphones…",
+    "Microphone detection timed out.": "Délai de détection dépassé.",
+    "No additional microphones detected.": "Aucun microphone supplémentaire détecté.",
+    "Microphone": "Microphone",
+    "Allow this chat to use the microphone?": "Autoriser ce chat à utiliser le microphone ?",
     "Continue sent": "Message envoyé",
     "Draft ready; send manually": "Brouillon prêt ; envoyez-le manuellement",
     "Terminal": "Terminal",
@@ -184,6 +200,14 @@ FR = {
   "Vertical column": "Colonne verticale"
 }
 DE = {
+    "Microphone source": "Mikrofonquelle",
+    "System default": "Systemstandard",
+    "Choose microphone…": "Mikrofon auswählen…",
+    "Detecting microphones…": "Mikrofone werden gesucht…",
+    "Microphone detection timed out.": "Zeitüberschreitung bei der Mikrofonsuche.",
+    "No additional microphones detected.": "Keine weiteren Mikrofone gefunden.",
+    "Microphone": "Mikrofon",
+    "Allow this chat to use the microphone?": "Darf dieser Chat das Mikrofon verwenden?",
     "Continue sent": "Nachricht gesendet",
     "Draft ready; send manually": "Entwurf bereit; manuell senden",
     "Terminal": "Terminal",
