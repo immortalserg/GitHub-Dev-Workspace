@@ -14,11 +14,52 @@ from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
 from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QFileDialog
 from PySide6.QtGui import QShortcut, QKeySequence, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineSettings, QWebEnginePermission
+from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineSettings, QWebEnginePermission, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (QApplication, QMainWindow, QSplitter, QWidget,
     QVBoxLayout, QLabel, QPlainTextEdit, QComboBox, QLineEdit)
+
+MICROPHONE_SCRIPT = r"""(() => {
+    if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin)) return;
+    const media = navigator.mediaDevices;
+    if (!media || !media.getUserMedia) return;
+    const selected = __SELECTIONS__[location.host] || '';
+    if (window.__workspaceMicrophone) {
+        window.__workspaceMicrophone.selected = selected;
+        return;
+    }
+    const original = media.getUserMedia.bind(media);
+    const state = window.__workspaceMicrophone = {selected, result: null};
+    media.getUserMedia = async function(constraints) {
+        if (!state.selected || !constraints || !constraints.audio) {
+            return original(constraints);
+        }
+        const audio = typeof constraints.audio === 'object' ? {...constraints.audio} : {};
+        audio.deviceId = {exact: state.selected};
+        const stream = await original({...constraints, audio});
+        console.info('[Workspace microphone]', stream.getAudioTracks()[0]?.label || '');
+        return stream;
+    };
+    state.discover = async function(token) {
+        let stream;
+        try {
+            let inputs = (await media.enumerateDevices()).filter(d => d.kind === 'audioinput');
+            if (!inputs.some(d => d.label && d.deviceId && !['default','communications'].includes(d.deviceId))) {
+                // Capture only on explicit request to expose device labels; never send audio.
+                stream = await original({audio: true, video: false});
+                inputs = (await media.enumerateDevices()).filter(d => d.kind === 'audioinput');
+            }
+            state.result = {token, devices: inputs.filter(d => d.deviceId && !['default','communications'].includes(d.deviceId))
+                .map(d => ({id: d.deviceId, label: d.label}))};
+        } catch (error) {
+            state.result = {token, error: String(error)};
+        } finally {
+            if (stream) stream.getTracks().forEach(track => track.stop());
+        }
+    };
+})()"""
+
 
 class ProjectSettings:
     GLOBAL = {"confirm_commands"}
@@ -472,11 +513,23 @@ class Workspace(QMainWindow):
         self.browser.setPage(DiagnosticWebPage(self.profile, self.browser))
         self.browser.page().settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
         self.browser.page().permissionRequested.connect(self.browser_permission)
+        self.install_microphone_script()
         self.ai_picker = QComboBox()
         self.ai_picker.addItems(["ChatGPT", "Claude"])
         self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
         self.ai_picker.currentIndexChanged.connect(self.change_provider)
         toolbar.addWidget(self.ai_picker)
+        self.microphone_button = icon_button("🎙")
+        mic_icon = QIcon.fromTheme("audio-input-microphone")
+        if not mic_icon.isNull():
+            self.microphone_button.setIcon(mic_icon)
+            self.microphone_button.setText("")
+        self.microphone_button.setFixedSize(32, 32)
+        self.microphone_button.setAccessibleName(tr("Microphone source"))
+        self.microphone_button.clicked.connect(self.choose_microphone)
+        self.browser.urlChanged.connect(self.update_microphone_tooltip)
+        self.update_microphone_tooltip()
+        toolbar.addWidget(self.microphone_button)
         for title, action in (("ChatGPT", lambda: self.browser.setUrl(self.provider_url(home=True))),
                               (tr("Back"), self.browser.back), (tr("Reload"), self.browser.reload)):
             button = icon_button(title)
@@ -508,6 +561,115 @@ class Workspace(QMainWindow):
         self.browser.loadFinished.connect(self.install_code_buttons)
         self.browser.page().titleChanged.connect(self.receive_code)
         return widget
+
+    def microphone_settings_key(self, host):
+        return "microphone/" + host
+
+    def install_microphone_script(self):
+        selections = {
+            host: self.root_settings.value(self.microphone_settings_key(host) + "/id", "", type=str)
+            for host in ("chatgpt.com", "claude.ai")
+        }
+        source = MICROPHONE_SCRIPT.replace("__SELECTIONS__", json.dumps(selections))
+        page = self.browser.page()
+        scripts = page.scripts()
+        for old in scripts.find("workspace-microphone"):
+            scripts.remove(old)
+        script = QWebEngineScript()
+        script.setName("workspace-microphone")
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setRunsOnSubFrames(False)
+        script.setSourceCode(source)
+        scripts.insert(script)
+        # Changes apply to the current document without reloading the chat.
+        page.runJavaScript(source)
+
+    def update_microphone_tooltip(self, *_):
+        host = self.browser.url().host()
+        label = self.root_settings.value(self.microphone_settings_key(host) + "/label", "", type=str)
+        self.microphone_button.setToolTip(tr("Microphone source") + ": " + (label or tr("System default")))
+
+    def save_microphone(self, host, device_id, label):
+        key = self.microphone_settings_key(host)
+        self.root_settings.setValue(key + "/id", device_id)
+        self.root_settings.setValue(key + "/label", label)
+        self.root_settings.sync()
+        for window in list(Workspace.windows):
+            if hasattr(window, "microphone_button"):
+                window.install_microphone_script()
+                window.update_microphone_tooltip()
+
+    def choose_microphone(self):
+        host = self.browser.url().host()
+        if self.browser.url().scheme() != "https" or host not in ("chatgpt.com", "claude.ai"):
+            return
+        menu = QMenu(self.microphone_button)
+        menu.addAction(tr("System default"), lambda: self.save_microphone(host, "", ""))
+        menu.addAction(tr("Choose microphone…"), lambda: self.discover_microphones(host))
+        menu.exec(self.microphone_button.mapToGlobal(self.microphone_button.rect().bottomLeft()))
+
+    def discover_microphones(self, host):
+        # Qt runJavaScript cannot return a Promise. Poll a per-request result
+        # while the user grants permission and the browser enumerates inputs.
+        token = uuid.uuid4().hex
+        self.microphone_button.setEnabled(False)
+        self.microphone_button.setToolTip(tr("Detecting microphones…"))
+        page = self.browser.page()
+        self.install_microphone_script()
+        page.runJavaScript("window.__workspaceMicrophone?.discover(" + json.dumps(token) + ");")
+        attempts = 0
+
+        def finish(result):
+            self.microphone_button.setEnabled(True)
+            self.update_microphone_tooltip()
+            if self.browser.url().host() != host:
+                return
+            if not isinstance(result, dict):
+                QMessageBox.warning(self, tr("Microphone source"), tr("Microphone detection timed out."))
+                return
+            if result.get("error"):
+                QMessageBox.warning(self, tr("Microphone source"), result["error"])
+                return
+            devices = [("", tr("System default"))]
+            for i, device in enumerate(result.get("devices", []), 1):
+                if device.get("id"):
+                    devices.append((device["id"], device.get("label") or tr("Microphone") + " " + str(i)))
+            # Prefix with an index so identically named microphones remain selectable.
+            labels = [label if i == 0 else str(i) + ". " + label for i, (_, label) in enumerate(devices)]
+            saved = self.root_settings.value(self.microphone_settings_key(host) + "/id", "", type=str)
+            current = next((i for i, (device_id, _) in enumerate(devices) if device_id == saved), 0)
+            if len(devices) == 1:
+                QMessageBox.information(self, tr("Microphone source"), tr("No additional microphones detected."))
+            choice, ok = QInputDialog.getItem(self, tr("Microphone source"), tr("Choose microphone…"), labels, current, False)
+            if ok and self.browser.url().host() == host:
+                device_id, label = devices[labels.index(choice)]
+                self.save_microphone(host, device_id, label if device_id else "")
+
+        def poll():
+            nonlocal attempts
+            if self not in Workspace.windows:
+                return
+            if self.browser.url().host() != host:
+                self.microphone_button.setEnabled(True)
+                self.update_microphone_tooltip()
+                return
+            attempts += 1
+            def received(raw):
+                if self not in Workspace.windows:
+                    return
+                try:
+                    result = json.loads(raw) if raw else None
+                except (TypeError, ValueError):
+                    result = None
+                if isinstance(result, dict) and result.get("token") == token:
+                    finish(result)
+                elif attempts >= 240:
+                    finish(None)
+                else:
+                    QTimer.singleShot(250, poll)
+            page.runJavaScript("JSON.stringify(window.__workspaceMicrophone?.result || null)", received)
+        QTimer.singleShot(250, poll)
 
     def provider_url(self, home=False):
         claude = self.settings.value("ai_provider", "chatgpt") == "claude"
