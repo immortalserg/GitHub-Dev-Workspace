@@ -32,6 +32,13 @@ class ProjectSettings:
     def setValue(self, name, value):
         self.root.setValue(self.path(name), value)
 
+class DiagnosticWebPage(QWebEnginePage):
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        if os.environ.get("WORKSPACE_WEB_DEBUG") == "1":
+            print("[WEB]", level, message, "line", line, flush=True)
+        super().javaScriptConsoleMessage(level, message, line, source)
+
+
 class Workspace(QMainWindow):
     windows = []
     shared_profile = None
@@ -462,7 +469,7 @@ class Workspace(QMainWindow):
                 QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)
             Workspace.shared_profile.downloadRequested.connect(Workspace.download_file)
         self.profile = Workspace.shared_profile
-        self.browser.setPage(QWebEnginePage(self.profile, self.browser))
+        self.browser.setPage(DiagnosticWebPage(self.profile, self.browser))
         self.browser.page().settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
         self.browser.page().permissionRequested.connect(self.browser_permission)
         self.ai_picker = QComboBox()
@@ -754,6 +761,8 @@ class Workspace(QMainWindow):
 
     def browser_permission(self, permission):
         origin = permission.securityOrigin()
+        if os.environ.get("WORKSPACE_WEB_DEBUG") == "1":
+            print("[PERMISSION]", origin.host(), permission.permissionType(), flush=True)
         if origin.scheme() != "https" or origin.host() not in ("claude.ai", "chatgpt.com"):
             permission.deny()
             return
