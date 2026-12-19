@@ -61,6 +61,49 @@ MICROPHONE_SCRIPT = r"""(() => {
 })()"""
 
 
+LINK_COPY_SCRIPT = r"""(() => {
+    if (!['https://chatgpt.com', 'https://claude.ai'].includes(location.origin)) return;
+    if (window.__workspaceLinkCopy || !navigator.clipboard) return;
+    window.__workspaceLinkCopy = true;
+    const clipboard = navigator.clipboard;
+    const report = console.info.bind(console);
+    const isLink = value => {
+        if (typeof value !== 'string' || value.length > 65536 || !/^https?:\/\/\S+$/i.test(value)) return false;
+        try { return ['http:', 'https:'].includes(new URL(value).protocol); }
+        catch (_) { return false; }
+    };
+    const copyLink = value => report('WORKSPACE_COPY_LINK:' + JSON.stringify(value));
+    if (clipboard.writeText) {
+        const original = clipboard.writeText.bind(clipboard);
+        clipboard.writeText = function(value) {
+            if (navigator.userActivation?.isActive && isLink(value)) {
+                copyLink(value);
+                return Promise.resolve();
+            }
+            return original(value);
+        };
+    }
+    if (clipboard.write) {
+        const original = clipboard.write.bind(clipboard);
+        clipboard.write = async function(items) {
+            // Preserve ordinary rich-content and code copying. For a plain
+            // text ClipboardItem, also copy URL text through the native bridge.
+            const inspect = navigator.userActivation?.isActive && items?.length === 1 &&
+                items[0].types.length === 1 && items[0].types[0] === 'text/plain';
+            if (!inspect) return original(items);
+            let value;
+            try { value = await (await items[0].getType('text/plain')).text(); }
+            catch (_) {}
+            if (isLink(value)) {
+                copyLink(value);
+                return;
+            }
+            return original(items);
+        };
+    }
+})()"""
+
+
 class ProjectSettings:
     GLOBAL = {"confirm_commands"}
     def __init__(self, root, key):
@@ -75,6 +118,19 @@ class ProjectSettings:
 
 class DiagnosticWebPage(QWebEnginePage):
     def javaScriptConsoleMessage(self, level, message, line, source):
+        prefix = "WORKSPACE_COPY_LINK:"
+        if message.startswith(prefix):
+            origin = self.url()
+            if origin.scheme() == "https" and origin.host() in ("chatgpt.com", "claude.ai"):
+                try:
+                    value = json.loads(message[len(prefix):])
+                except (ValueError, TypeError):
+                    return
+                if isinstance(value, str) and len(value) <= 65536 and not any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
+                    url = QUrl(value)
+                    if url.isValid() and url.scheme() in ("https", "http") and url.host():
+                        QApplication.clipboard().setText(value)
+            return
         if os.environ.get("WORKSPACE_WEB_DEBUG") == "1":
             print("[WEB]", level, message, "line", line, flush=True)
         super().javaScriptConsoleMessage(level, message, line, source)
@@ -514,6 +570,13 @@ class Workspace(QMainWindow):
         self.browser.page().settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
         self.browser.page().permissionRequested.connect(self.browser_permission)
         self.install_microphone_script()
+        link_script = QWebEngineScript()
+        link_script.setName("workspace-link-copy")
+        link_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        link_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        link_script.setRunsOnSubFrames(False)
+        link_script.setSourceCode(LINK_COPY_SCRIPT)
+        self.browser.page().scripts().insert(link_script)
         self.ai_picker = QComboBox()
         self.ai_picker.addItems(["ChatGPT", "Claude"])
         self.ai_picker.setCurrentIndex(1 if self.settings.value("ai_provider", "chatgpt") == "claude" else 0)
