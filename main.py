@@ -760,7 +760,7 @@ class Workspace(QMainWindow):
         download.accept()
 
     def browser_permission(self, permission):
-        origin = permission.securityOrigin()
+        origin = permission.origin()
         if os.environ.get("WORKSPACE_WEB_DEBUG") == "1":
             print("[PERMISSION]", origin.host(), permission.permissionType(), flush=True)
         if origin.scheme() != "https" or origin.host() not in ("claude.ai", "chatgpt.com"):
