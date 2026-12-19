@@ -458,6 +458,8 @@ class Workspace(QMainWindow):
             Workspace.shared_profile.setPersistentStoragePath(os.path.join(root, "browser"))
             Workspace.shared_profile.setCachePath(os.path.join(root, "cache"))
             Workspace.shared_profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+            Workspace.shared_profile.setPersistentPermissionsPolicy(
+                QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)
             Workspace.shared_profile.downloadRequested.connect(Workspace.download_file)
         self.profile = Workspace.shared_profile
         self.browser.setPage(QWebEnginePage(self.profile, self.browser))
