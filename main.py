@@ -11,7 +11,7 @@ from actions_panel import ActionsPanel
 from workspace_monitor import WorkspaceMonitor
 import os
 from PySide6.QtCore import QUrl, QStandardPaths, QLockFile, QDir, QTimer
-from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QFileDialog
+from PySide6.QtWidgets import QPushButton, QHBoxLayout, QCheckBox, QStackedWidget, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QFileDialog, QSizeGrip
 from PySide6.QtGui import QShortcut, QKeySequence, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineSettings, QWebEnginePermission, QWebEngineScript
@@ -238,6 +238,12 @@ class Workspace(QMainWindow):
         layout.addLayout(bar)
         layout.addWidget(self.horizontal, 1)
         self.setCentralWidget(root)
+        # Keep a native diagonal resize handle visible from the first show.
+        status = self.statusBar()
+        status.setSizeGripEnabled(True)
+        grip = status.findChild(QSizeGrip)
+        if grip is not None:
+            grip.setFixedSize(24, 24)
         self.horizontal.setSizes([750, 750])
         self.vertical.setSizes([350, 550])
         for key, restore in (("geometry", self.restoreGeometry),
